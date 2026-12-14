@@ -51,6 +51,11 @@ STATUS=$RUN/update-status
 UPDATES=$DATA/updates
 REPOS=${BANANA_UPDATE_REPOS:-https://api.github.com/repos}
 FEED=${BANANA_UPDATE_FEED:-$REPOS/zjz1012/BananaLinux/releases?per_page=10}
+# Optional LAN proxy from /data/banana/net.conf (only https_proxy; never http_proxy)
+if [ -r /usr/share/banana/net-boost/lib.sh ] && [ -r /data/banana/net.conf ]; then
+    NET=/data/banana CONF=/data/banana/net.conf . /usr/share/banana/net-boost/lib.sh
+    _p=$(proxy_url); [ -n "$_p" ] && proxy_ok && export https_proxy="$_p" HTTPS_PROXY="$_p"
+fi
 CHECK=$UPDATES/.check
 BETA_FEED=${BANANA_UPDATE_BETA_FEED:-https://bananaos-cfw.dev/beta/releases.json}
 BETA_USER=beta

@@ -11,6 +11,11 @@ export DK_DATA=$S/data DK_TOP=${BANANA_TOP:-DSI-2} DK_TOUCH_BOTTOM=${BANANA_TOUC
 export RNDS_STORE_CLI=/usr/share/banana/apps/store/rocknixds-store RNDS_STORE_DATA=$S/data RNDS_STORE_PLATFORM=banana
 # Avoid background refresh hanging on exit in China; press START inside Store to refresh manually
 export RNDS_STORE_NO_REFRESH=${RNDS_STORE_NO_REFRESH:-1}
+# Optional LAN proxy from /data/banana/net.conf (only https_proxy; never http_proxy)
+if [ -r /usr/share/banana/net-boost/lib.sh ] && [ -r /data/banana/net.conf ]; then
+    NET=/data/banana CONF=/data/banana/net.conf . /usr/share/banana/net-boost/lib.sh
+    _p=$(proxy_url); [ -n "$_p" ] && proxy_ok && export https_proxy="$_p" HTTPS_PROXY="$_p"
+fi
 if [ -z "$RNDS_STORE_MAIN_CATALOG" ]; then
     _cat="https://raw.githubusercontent.com/Bananalinux/BananaLinux/main/store/catalog.json"
     for _m in https://ghfast.top https://gh-proxy.com https://ghproxy.net https://mirror.ghproxy.com; do

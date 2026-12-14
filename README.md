@@ -66,12 +66,14 @@
 
 感谢 [JorreFog](https://github.com/JorreFog) 及所有 BananaLinux 贡献者打造了优秀的双屏掌机系统，也感谢以下中文社区开发者共同完善汉化、外挂与生态：
 
-<p>
-  <a href="https://github.com/zjz1012" title="Zhimiao — 汉化 / 特供版 / 外挂"><img src=".github/contributors/zjz1012.svg" width="48" height="48" alt="Zhimiao" /></a>&nbsp;&nbsp;
-  <a href="https://github.com/Majirefy" title="Majirefy — 汉化维护 / 原生应用"><img src=".github/contributors/Majirefy.svg" width="48" height="48" alt="Majirefy" /></a>&nbsp;&nbsp;
-  <a href="https://github.com/acggxx" title="LQ (acggxx) — PortMaster / armhf / 拼音补丁 / 无线文件服务器"><img src=".github/contributors/acggxx.svg" width="48" height="48" alt="LQ (acggxx)" /></a>&nbsp;&nbsp;
-  <a href="https://github.com/xboo1985" title="xboo1985 — DraStic / 播放器汉化"><img src=".github/contributors/xboo1985.svg" width="48" height="48" alt="xboo1985" /></a>&nbsp;&nbsp;
-  <a href="https://github.com/luguiyi" title="luguiyi — LinkSave 上游"><img src=".github/contributors/luguiyi.svg" width="48" height="48" alt="luguiyi" /></a>
-</p>
+<table>
+  <tr>
+    <td align="center"><a href="https://github.com/zjz1012"><img src=".github/contributors/zjz1012.svg" width="56" height="56" alt="Zhimiao" /><br /><sub><b>Zhimiao</b></sub></a><br /><sub>汉化 / 特供版 / 外挂</sub></td>
+    <td align="center"><a href="https://github.com/Majirefy"><img src=".github/contributors/Majirefy.svg" width="56" height="56" alt="Majirefy" /><br /><sub><b>Majirefy</b></sub></a><br /><sub>汉化维护 / 原生应用</sub></td>
+    <td align="center"><a href="https://github.com/acggxx"><img src=".github/contributors/acggxx.svg" width="56" height="56" alt="LQ (acggxx)" /><br /><sub><b>LQ (acggxx)</b></sub></a><br /><sub>PortMaster / 拼音 / 文件服务</sub></td>
+    <td align="center"><a href="https://github.com/xboo1985"><img src=".github/contributors/xboo1985.svg" width="56" height="56" alt="xboo1985" /><br /><sub><b>xboo1985</b></sub></a><br /><sub>DraStic / 播放器汉化</sub></td>
+    <td align="center"><a href="https://github.com/luguiyi"><img src=".github/contributors/luguiyi.svg" width="56" height="56" alt="luguiyi" /><br /><sub><b>luguiyi</b></sub></a><br /><sub>LinkSave 上游</sub></td>
+  </tr>
+</table>
 
 本仓库遵循原项目的开源协议。

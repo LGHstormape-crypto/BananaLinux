@@ -33,7 +33,7 @@
 
 - **中国区特供版 [`v0.7.0-bananaosCN`](https://github.com/zjz1012/BananaLinux/releases/tag/v0.7.0-bananaosCN) 发布**：基于上游 `0.7.0` 完整整合中文 ROM 封面自动刮削、内置拼音输入法、商店与 PortMaster 国内镜像加速、国内区 OTA、Syncthing 与 LinkSave 双存档同步（均收入「应用」栏）以及 NDS 暖色 4 倍子像素着色器；
 - **纯净汉化版 [`v0.7.0-zh.1`](https://github.com/zjz1012/BananaLinux/releases/tag/v0.7.0-zh.1) 同步发布**：与官方原版功能完全一致，单系统内置 **简体中文（3,291 条）** 与 **繁體中文（3,256 条）**，零缺字校验；
-- **7 项可选 `/data` 增强外挂**：官方系统用户可按需单独加装，零系统分区改动，详见下方「可选增强外挂」。
+- **10 项可选 `/data` 增强外挂与社区补丁**：官方系统用户可按需单独加装，零系统分区改动，详见下方「可选增强外挂」。
 
 ## 官方 v0.7.0 主要功能更新
 
@@ -44,7 +44,7 @@
 
 ## 可选增强外挂（中国区社区适配）
 
-本仓库 [`extras/`](extras/README.md) 目录及 [extras-v1 发布页](https://github.com/zjz1012/BananaLinux/releases/tag/extras-v1) 收录了七项可选 `/data` 外挂（**零内核/系统分区改动，解压复制到 TF 卡即可使用**）：
+本仓库 [`extras/`](extras/README.md) 目录、[extras-v1 发布页](https://github.com/zjz1012/BananaLinux/releases/tag/extras-v1) 及社区仓库收录了十项可选 `/data` 外挂与补丁（**零内核/系统分区改动，按需安装即可使用**）：
 
 - **国内网络检测与代理接入（外挂）**（作者：**Zhimiao**，推荐国内玩家）：[zjz1012/bananaos-net-boost](https://github.com/zjz1012/bananaos-net-boost) · [直接下载 net-boost-full.zip](https://github.com/zjz1012/bananaos-net-boost/releases/latest/download/net-boost-full.zip)（解决商店加载慢/下载失败、PortMaster 闪退与超时、在线更新拉不动三类问题；支持接入局域网 Clash/软路由并在断开时自动回退 GitHub 镜像/直连，自带像素风连通性检测界面，可一键还原）；
 
@@ -53,7 +53,10 @@
 - **Syncthing 跨设备同步存档**（制作人：**Zhimiao**，纯 `/data` 外挂版，带像素风图形开关）：[`extras/syncthing/`](extras/syncthing/README.md)（内置官方 ARM64 版 Syncthing，浏览器打开 `掌机IP:8384` 即可多设备同步游戏存档）；
 - **完整拼音输入法热加载外挂**（核心作者：**LQ**，图形开关与版本安全锁：**Zhimiao**，适用 0.6.0 / 0.6.0.1）：[`extras/pinyin-loader/`](extras/pinyin-loader/README.md)（免刷机、免 SSH，Ports 内打开像素风开关一键启用/恢复原版，内置版本校验防升级黑屏）；
 - **LinkSave 游戏内存档同步**（上游：[luguiyi/LinkSave](https://github.com/luguiyi/LinkSave)，BananaOS 外挂与像素界面：**Zhimiao**）：[`extras/linksave/`](extras/linksave/README.md)（基于 WebDAV 跨设备同步游戏内存档，按 ROM 哈希区分，支持冲突选择覆盖方向）；
-- **NDS 暖色 4 倍子像素着色器**（原着色器：GammaOS `4xLCD Subpixel Warm`，移植：**Zhimiao**，适用 0.6.0 及以上含 0.7.0）：[4xlcd-subpixel-warm.zip](https://github.com/zjz1012/BananaLinux/releases/download/extras-v1/4xlcd-subpixel-warm.zip)（解压至 `/data/banana/shaders/`，SuperDrastic 与 BananaDS 均支持）。
+- **NDS 暖色 4 倍子像素着色器**（原着色器：GammaOS `4xLCD Subpixel Warm`，移植：**Zhimiao**，适用 0.6.0 及以上含 0.7.0）：[4xlcd-subpixel-warm.zip](https://github.com/zjz1012/BananaLinux/releases/download/extras-v1/4xlcd-subpixel-warm.zip)（解压至 `/data/banana/shaders/`，SuperDrastic 与 BananaDS 均支持）；
+- **DraStic / SuperDrastic 中文补丁包**（作者：**xboo1985**，适用 BananaOS 0.7.0）：[xboo1985/DraStic_CN_BananaOS](https://github.com/xboo1985/DraStic_CN_BananaOS)（菜单、选项、按键页与金手指名称全中文，带六档倍速，支持一键安装与一键还原）；
+- **Banana Player 简体中文汉化补丁**（作者：**xboo1985**）：[xboo1985/banana-player-zh](https://github.com/xboo1985/banana-player-zh)（双屏媒体播放器 Banana Player 的简体中文汉化，含 576 条词条表与预编译 aarch64 二进制）；
+- **BananaFileManager 浏览器文件服务器**（作者：**acggxx**）：[acggxx/BananaFileManager](https://github.com/acggxx/BananaFileManager)（纯 Python 3 零依赖单文件，同 Wi-Fi 下通过浏览器 `http://IP:8080/` 无线传文件，支持双卡目录、断点续传与打包下载）。
 
 ## 问题反馈与协作
 

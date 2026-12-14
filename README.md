@@ -33,7 +33,7 @@
 
 - **中国区特供版 [`v0.7.0-bananaosCN`](https://github.com/zjz1012/BananaLinux/releases/tag/v0.7.0-bananaosCN) 发布**：基于上游 `0.7.0` 完整整合中文 ROM 封面自动刮削、内置拼音输入法、商店与 PortMaster 国内镜像加速、国内区 OTA、Syncthing 与 LinkSave 双存档同步（均收入「应用」栏）以及 NDS 暖色 4 倍子像素着色器；
 - **纯净汉化版 [`v0.7.0-zh.1`](https://github.com/zjz1012/BananaLinux/releases/tag/v0.7.0-zh.1) 同步发布**：与官方原版功能完全一致，单系统内置 **简体中文（3,291 条）** 与 **繁體中文（3,256 条）**，零缺字校验；
-- **6 项可选 `/data` 增强外挂**：官方系统用户可按需单独加装，零系统分区改动，详见下方「可选增强外挂」。
+- **7 项可选 `/data` 增强外挂**：官方系统用户可按需单独加装，零系统分区改动，详见下方「可选增强外挂」。
 
 ## 官方 v0.7.0 主要功能更新
 
@@ -44,7 +44,9 @@
 
 ## 可选增强外挂（中国区社区适配）
 
-本仓库 [`extras/`](extras/README.md) 目录及 [extras-v1 发布页](https://github.com/zjz1012/BananaLinux/releases/tag/extras-v1) 收录了六项可选 `/data` 外挂（**零内核/系统分区改动，解压复制到 TF 卡即可使用**）：
+本仓库 [`extras/`](extras/README.md) 目录及 [extras-v1 发布页](https://github.com/zjz1012/BananaLinux/releases/tag/extras-v1) 收录了七项可选 `/data` 外挂（**零内核/系统分区改动，解压复制到 TF 卡即可使用**）：
+
+- **国内网络检测与代理接入（外挂）**（作者：**Zhimiao**，推荐国内玩家）：[zjz1012/bananaos-net-boost](https://github.com/zjz1012/bananaos-net-boost) · [直接下载 net-boost-full.zip](https://github.com/zjz1012/bananaos-net-boost/releases/latest/download/net-boost-full.zip)（解决商店加载慢/下载失败、PortMaster 闪退与超时、在线更新拉不动三类问题；支持接入局域网 Clash/软路由并在断开时自动回退 GitHub 镜像/直连，自带像素风连通性检测界面，可一键还原）；
 
 - **PortMaster 国内防闪退与加速**（作者：**LQ**，推荐所有玩家）：[`extras/portmaster-optimize/`](extras/portmaster-optimize/README.md)（解决国内网络打开 PortMaster 闪退及下载超时）；
 - **armhf（32 位）游戏兼容环境**（作者：**LQ**，进阶折腾向）：[`extras/armhf-compat/`](extras/armhf-compat/README.md)（已打包完整 Ubuntu 24.04 armhf 32 位运行库，支持运行 32 位 ARM 移植游戏）；

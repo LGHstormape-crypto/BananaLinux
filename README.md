@@ -66,10 +66,12 @@
 
 感谢 [JorreFog](https://github.com/JorreFog) 及所有 BananaLinux 贡献者打造了优秀的双屏掌机系统，也感谢以下中文社区开发者共同完善汉化、外挂与生态（以及未留 GitHub 账号的社区作者 **LQ**）：
 
-[![Zhimiao](https://img.shields.io/badge/Zhimiao-汉化%20·%20特供版%20·%20外挂-24292f?style=flat&logo=github)](https://github.com/zjz1012)
-[![Majirefy](https://img.shields.io/badge/Majirefy-汉化维护%20·%20原生应用-24292f?style=flat&logo=github)](https://github.com/Majirefy)
-[![xboo1985](https://img.shields.io/badge/xboo1985-DraStic%20·%20播放器汉化-24292f?style=flat&logo=github)](https://github.com/xboo1985)
-[![acggxx](https://img.shields.io/badge/acggxx-无线文件服务器-24292f?style=flat&logo=github)](https://github.com/acggxx)
-[![luguiyi](https://img.shields.io/badge/luguiyi-LinkSave%20上游-24292f?style=flat&logo=github)](https://github.com/luguiyi)
+<p>
+  <a href="https://github.com/zjz1012" title="Zhimiao — 汉化 / 特供版 / 外挂"><img src=".github/contributors/zjz1012.svg" width="48" height="48" alt="Zhimiao" /></a>&nbsp;&nbsp;
+  <a href="https://github.com/Majirefy" title="Majirefy — 汉化维护 / 原生应用"><img src=".github/contributors/Majirefy.svg" width="48" height="48" alt="Majirefy" /></a>&nbsp;&nbsp;
+  <a href="https://github.com/xboo1985" title="xboo1985 — DraStic / 播放器汉化"><img src=".github/contributors/xboo1985.svg" width="48" height="48" alt="xboo1985" /></a>&nbsp;&nbsp;
+  <a href="https://github.com/acggxx" title="acggxx — 无线文件服务器"><img src=".github/contributors/acggxx.svg" width="48" height="48" alt="acggxx" /></a>&nbsp;&nbsp;
+  <a href="https://github.com/luguiyi" title="luguiyi — LinkSave 上游"><img src=".github/contributors/luguiyi.svg" width="48" height="48" alt="luguiyi" /></a>
+</p>
 
 本仓库遵循原项目的开源协议。

@@ -44,4 +44,9 @@ if [ ! -f $D/store/tiles/BezelSwitch.sh ]; then
     printf '#!/bin/sh\nexec /usr/libexec/banana/run-bezelswitch\n' > $D/store/tiles/BezelSwitch.sh
     chmod +x $D/store/tiles/BezelSwitch.sh 2>/dev/null || true
 fi
+[ -f $D/banana/net.conf ] || cp /usr/share/banana/net-boost/net.conf $D/banana/net.conf 2>/dev/null || true
+if [ ! -f $D/store/tiles/NetBoost.sh ]; then
+    printf '#!/bin/sh\nexec /usr/libexec/banana/run-netboost\n' > $D/store/tiles/NetBoost.sh
+    chmod +x $D/store/tiles/NetBoost.sh 2>/dev/null || true
+fi
 exit 0

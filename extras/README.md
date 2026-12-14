@@ -64,3 +64,18 @@
 - **怎么用**：
   1. 解压后将 `4xlcd-subpixel-warm.frag` 复制到 TF 卡 **`/data/banana/shaders/`**（没有就新建）；
   2. 在掌机 **设置 > Nintendo DS > 着色器** 中选择 **4xlcd-subpixel-warm（存储卡）** 即可。
+
+---
+
+## 7. NDS 原色 4 倍子像素着色器（4xLCD Subpixel Original）
+- **作者**：**LQ**（基于暖色版调整为中性原色温，保留 4 倍子像素 RGB 条纹网格）
+- **下载**：[4xlcd-subpixel-original.zip](https://github.com/zjz1012/BananaLinux/releases/download/extras-v1/4xlcd-subpixel-original.zip)（适用 0.6.0 及以上含 0.7.0 / 0.8.0，SuperDrastic 与 BananaDS 通用）
+- **怎么用**：
+  1. 解压后将 `4xlcd-subpixel-original.frag` 复制到 TF 卡 **`/data/banana/shaders/`**（没有就新建）；
+  2. 在掌机 **设置 > Nintendo DS > 着色器** 中选择 **4xlcd-subpixel-original（存储卡）** 即可。
+
+---
+
+## 8. BananaOS 管理器（Windows PC 端工具）
+- **下载**：[BananaOS-Manager-win64.zip](https://github.com/zjz1012/BananaLinux/releases/download/extras-v1/BananaOS-Manager-win64.zip)（Windows 64 位桌面工具）
+- **怎么用**：电脑端解压后直接运行 `BananaOS管理器.exe`。

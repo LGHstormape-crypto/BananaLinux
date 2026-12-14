@@ -409,12 +409,12 @@ static void renderUI(Canvas &cv, Font &font, const State &st) {
             if (k < 3) font.draw(cv, ".", bx[k] + bw[k] + 9, boxY + 86, 22, DIM, true);
             if (k == 3) font.draw(cv, ":", bx[k] + bw[k] + 19, boxY + 84, 22, GOLD, true);
         }
-        font.draw(cv, "←/→ 选格 · ↑/↓ 调数(±1) · L/R 快调(±10) · SELECT 清空代理", 64, boxY + 148, 13, DIM);
+        font.draw(cv, "←/→ 选格 · ↑/↓ 调数(±1) · L/R 快调(±10) · Y 开关代理", 64, boxY + 148, 13, DIM);
     } else if (!st.tested && st.job == 0) {
         font.draw(cv, st.installed ? "短按任意键，测一次连通性" : "短按任意键安装（几秒钟，不改系统分区）",
                   64, boxY + 40, 15, BODY);
         font.draw(cv, "结果会出现在这里，不用再插卡看日志", 64, boxY + 68, 14, DIM);
-        font.draw(cv, "短按 = 测连通 · 方向键 = 设代理IP · 长按 0.8s = 返回", 64, boxY + 100, 13, DIM);
+        font.draw(cv, "A 编辑代理 · X 测连通 · Y 开关代理 · B 返回主菜单", 64, boxY + 100, 13, DIM);
     } else {
         int y = boxY + 24;
         size_t start = st.lines.size() > 10 ? st.lines.size() - 10 : 0;
@@ -447,21 +447,30 @@ static void renderUI(Canvas &cv, Font &font, const State &st) {
 
     // 按钮
     if (st.job != 0) {
-        cv.fillRoundRect(44, 384, 264, 50, 10, 0x33384D);
-        font.draw(cv, st.job == 2 ? "测试中…" : "安装中…", 176, 398, 20, DIM, true);
-    } else if (!st.installed) {
-        cv.fillRoundRect(44, 384, 264, 50, 10, GOLD);
-        font.draw(cv, "[短按] 安装外挂", 176, 398, 19, INK, true);
+        cv.fillRoundRect(44, 384, 552, 50, 10, 0x33384D);
+        font.draw(cv, st.job == 2 ? "正在测试连通性…" : "正在安装…", 320, 398, 19, DIM, true);
     } else if (st.editMode) {
-        cv.fillRoundRect(44, 384, 264, 50, 10, GOLD);
-        font.draw(cv, "[短按] 保存并测试", 176, 398, 19, INK, true);
+        cv.fillRoundRect(44, 384, 176, 50, 10, GOLD);
+        font.draw(cv, "[A] 保存并测速", 132, 398, 16, INK, true);
+        cv.fillRoundRect(232, 384, 176, 50, 10, 0x2F3549);
+        cv.strokeRoundRect(232, 384, 176, 50, 10, 2, GREEN);
+        font.draw(cv, "[Y] 关闭代理", 320, 398, 16, GREEN, true);
+        cv.fillRoundRect(420, 384, 176, 50, 10, 0x2F3549);
+        cv.strokeRoundRect(420, 384, 176, 50, 10, 2, BLUE);
+        font.draw(cv, "[B] 取消返回", 508, 398, 16, 0xE0E6FF, true);
     } else {
-        cv.fillRoundRect(44, 384, 264, 50, 10, GOLD);
-        font.draw(cv, "[短按] 测试连通", 176, 398, 19, INK, true);
+        cv.fillRoundRect(44, 384, 130, 50, 10, GOLD);
+        font.draw(cv, "[A] 设代理", 109, 398, 15, INK, true);
+        cv.fillRoundRect(184, 384, 130, 50, 10, 0x2F3549);
+        cv.strokeRoundRect(184, 384, 130, 50, 10, 2, BLUE);
+        font.draw(cv, "[X] 测连通", 249, 398, 15, BLUE, true);
+        cv.fillRoundRect(324, 384, 132, 50, 10, 0x2F3549);
+        cv.strokeRoundRect(324, 384, 132, 50, 10, 2, GREEN);
+        font.draw(cv, st.proxy.empty() ? "[Y] 开代理" : "[Y] 关代理", 390, 398, 15, GREEN, true);
+        cv.fillRoundRect(466, 384, 130, 50, 10, 0x2F3549);
+        cv.strokeRoundRect(466, 384, 130, 50, 10, 2, EDGE);
+        font.draw(cv, "[B] 返回", 531, 398, 15, 0xE0E6FF, true);
     }
-    cv.fillRoundRect(332, 384, 264, 50, 10, 0x2F3549);
-    cv.strokeRoundRect(332, 384, 264, 50, 10, 2, BLUE);
-    font.draw(cv, st.editMode ? "长按 0.8 秒 取消编辑" : "方向键设代理 · 长按返回", 464, 396, 15, 0xE0E6FF, true);
     font.drawRight(cv, NETUI_VER, 576, 442, 11, DIM);
 }
 
@@ -1039,37 +1048,35 @@ int main(int argc, char **argv) {
                         continue;
                     }
                 }
-                if (!isActionKey(ev.code)) continue;
-
-                if (ev.value == 1) {                       // 按下
-                    pressCode = ev.code;
-                    pressAt = nowMs();
-                    uiLog("按下 code=%d（%s）", ev.code, keyName(ev.code));
-                } else if (ev.value == 2) {                // 按住不放（自动重复）
-                    if (pressCode == ev.code && nowMs() - pressAt >= LONG_MS) {
-                        uiLog("长按达到 %lldms，返回主菜单", (long long)LONG_MS);
-                        killJob();
-                        quit = true;
+                if (ev.value != 1) continue;
+                bool isA = (ev.code == BTN_SOUTH || ev.code == KEY_ENTER);
+                bool isB = (ev.code == BTN_EAST  || ev.code == KEY_ESC);
+                bool isX = (ev.code == BTN_NORTH);
+                bool isY = (ev.code == BTN_WEST);
+                if (isB) {
+                    if (st.editMode) { st.editMode = false; dirty = true; }
+                    else { killJob(); quit = true; }
+                } else if (st.job == 0 && isA) {
+                    if (st.editMode) {
+                        confirmAction();
+                    } else {
+                        parseProxyOrSubnet(st);
+                        st.editMode = true;
+                        dirty = true;
                     }
-                } else if (ev.value == 0) {                // 松开
-                    long long held = (pressCode == ev.code) ? nowMs() - pressAt : 0;
-                    uiLog("松开 code=%d，按了 %lldms", ev.code, held);
-                    if (pressCode == ev.code && ev.code != -1) {
-                        if (held >= LONG_MS) {
-                            if (st.editMode) {
-                                st.editMode = false;
-                                dirty = true;
-                            } else {
-                                uiLog("按判定：长按 → 返回主菜单");
-                                killJob();
-                                quit = true;
-                            }
-                        } else if (held > 0) {
-                            uiLog("按判定：短按 → 确认");
-                            confirmAction();
-                        }
+                } else if (st.job == 0 && isX) {
+                    st.editMode = false;
+                    confirmAction();
+                } else if (st.job == 0 && isY) {
+                    if (!st.proxy.empty()) {
+                        saveProxyConf(st, true);
+                    } else {
+                        parseProxyOrSubnet(st);
+                        saveProxyConf(st, false);
                     }
-                    pressCode = -1;
+                    st.editMode = false;
+                    dirty = true;
+                    confirmAction();
                 }
             }
         }

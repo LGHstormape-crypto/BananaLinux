@@ -56,7 +56,7 @@
 - **NDS 暖色 4 倍子像素着色器**（原着色器：GammaOS `4xLCD Subpixel Warm`，移植：**Zhimiao**，适用 0.6.0 及以上含 0.7.0）：[4xlcd-subpixel-warm.zip](https://github.com/zjz1012/BananaLinux/releases/download/extras-v1/4xlcd-subpixel-warm.zip)（解压至 `/data/banana/shaders/`，SuperDrastic 与 BananaDS 均支持）；
 - **DraStic / SuperDrastic 中文补丁包**（作者：**xboo1985**，适用 BananaOS 0.7.0）：[xboo1985/DraStic_CN_BananaOS](https://github.com/xboo1985/DraStic_CN_BananaOS)（菜单、选项、按键页与金手指名称全中文，带六档倍速，支持一键安装与一键还原）；
 - **Banana Player 简体中文汉化补丁**（作者：**xboo1985**）：[xboo1985/banana-player-zh](https://github.com/xboo1985/banana-player-zh)（双屏媒体播放器 Banana Player 的简体中文汉化，含 576 条词条表与预编译 aarch64 二进制）；
-- **BananaFileManager 浏览器文件服务器**（作者：**acggxx**）：[acggxx/BananaFileManager](https://github.com/acggxx/BananaFileManager)（纯 Python 3 零依赖单文件，同 Wi-Fi 下通过浏览器 `http://IP:8080/` 无线传文件，支持双卡目录、断点续传与打包下载）。
+- **BananaFileManager 浏览器文件服务器**（作者：**LQ / acggxx**）：[acggxx/BananaFileManager](https://github.com/acggxx/BananaFileManager)（纯 Python 3 零依赖单文件，同 Wi-Fi 下通过浏览器 `http://IP:8080/` 无线传文件，支持双卡目录、断点续传与打包下载）。
 
 ## 问题反馈与协作
 
@@ -64,13 +64,13 @@
 
 ## 社区贡献者与致谢
 
-感谢 [JorreFog](https://github.com/JorreFog) 及所有 BananaLinux 贡献者打造了优秀的双屏掌机系统，也感谢以下中文社区开发者共同完善汉化、外挂与生态（以及未留 GitHub 账号的社区作者 **LQ**）：
+感谢 [JorreFog](https://github.com/JorreFog) 及所有 BananaLinux 贡献者打造了优秀的双屏掌机系统，也感谢以下中文社区开发者共同完善汉化、外挂与生态：
 
 <p>
   <a href="https://github.com/zjz1012" title="Zhimiao — 汉化 / 特供版 / 外挂"><img src=".github/contributors/zjz1012.svg" width="48" height="48" alt="Zhimiao" /></a>&nbsp;&nbsp;
   <a href="https://github.com/Majirefy" title="Majirefy — 汉化维护 / 原生应用"><img src=".github/contributors/Majirefy.svg" width="48" height="48" alt="Majirefy" /></a>&nbsp;&nbsp;
+  <a href="https://github.com/acggxx" title="LQ (acggxx) — PortMaster / armhf / 拼音补丁 / 无线文件服务器"><img src=".github/contributors/acggxx.svg" width="48" height="48" alt="LQ (acggxx)" /></a>&nbsp;&nbsp;
   <a href="https://github.com/xboo1985" title="xboo1985 — DraStic / 播放器汉化"><img src=".github/contributors/xboo1985.svg" width="48" height="48" alt="xboo1985" /></a>&nbsp;&nbsp;
-  <a href="https://github.com/acggxx" title="acggxx — 无线文件服务器"><img src=".github/contributors/acggxx.svg" width="48" height="48" alt="acggxx" /></a>&nbsp;&nbsp;
   <a href="https://github.com/luguiyi" title="luguiyi — LinkSave 上游"><img src=".github/contributors/luguiyi.svg" width="48" height="48" alt="luguiyi" /></a>
 </p>
 

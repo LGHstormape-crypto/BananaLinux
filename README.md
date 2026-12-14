@@ -66,14 +66,10 @@
 
 感谢 [JorreFog](https://github.com/JorreFog) 及所有 BananaLinux 贡献者打造了优秀的双屏掌机系统，也感谢以下中文社区开发者共同完善汉化、外挂与生态（以及未留 GitHub 账号的社区作者 **LQ**）：
 
-<table>
-  <tr>
-    <td align="center"><a href="https://github.com/zjz1012"><img src="https://github.com/zjz1012.png?size=80" width="60" alt="zjz1012"/><br/><sub><b>Zhimiao</b></sub></a><br/><sub>汉化 / 特供版 / 外挂</sub></td>
-    <td align="center"><a href="https://github.com/Majirefy"><img src="https://github.com/Majirefy.png?size=80" width="60" alt="Majirefy"/><br/><sub><b>Majirefy</b></sub></a><br/><sub>汉化维护 / 原生应用</sub></td>
-    <td align="center"><a href="https://github.com/xboo1985"><img src="https://github.com/xboo1985.png?size=80" width="60" alt="xboo1985"/><br/><sub><b>xboo1985</b></sub></a><br/><sub>DraStic / 播放器汉化</sub></td>
-    <td align="center"><a href="https://github.com/acggxx"><img src="https://github.com/acggxx.png?size=80" width="60" alt="acggxx"/><br/><sub><b>acggxx</b></sub></a><br/><sub>无线文件服务器</sub></td>
-    <td align="center"><a href="https://github.com/luguiyi"><img src="https://github.com/luguiyi.png?size=80" width="60" alt="luguiyi"/><br/><sub><b>luguiyi</b></sub></a><br/><sub>LinkSave 上游</sub></td>
-  </tr>
-</table>
+[![Zhimiao](https://img.shields.io/badge/Zhimiao-汉化%20·%20特供版%20·%20外挂-24292f?style=flat&logo=github)](https://github.com/zjz1012)
+[![Majirefy](https://img.shields.io/badge/Majirefy-汉化维护%20·%20原生应用-24292f?style=flat&logo=github)](https://github.com/Majirefy)
+[![xboo1985](https://img.shields.io/badge/xboo1985-DraStic%20·%20播放器汉化-24292f?style=flat&logo=github)](https://github.com/xboo1985)
+[![acggxx](https://img.shields.io/badge/acggxx-无线文件服务器-24292f?style=flat&logo=github)](https://github.com/acggxx)
+[![luguiyi](https://img.shields.io/badge/luguiyi-LinkSave%20上游-24292f?style=flat&logo=github)](https://github.com/luguiyi)
 
 本仓库遵循原项目的开源协议。

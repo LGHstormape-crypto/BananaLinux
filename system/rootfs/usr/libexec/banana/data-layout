@@ -27,8 +27,9 @@ cmp -s /etc/banana/systems.conf $D/banana/systems.conf.default 2>/dev/null || cp
 cmp -s /etc/banana/README.txt $D/banana/README.txt 2>/dev/null || cp /etc/banana/README.txt $D/banana/README.txt
 # DS shaders of your own (Settings > Nintendo DS > SuperDrastic or BananaDS > Shader lists them), with how to make one
 mkdir -p $D/banana/shaders; cmp -s /etc/banana/shaders-README.txt $D/banana/shaders/README.txt 2>/dev/null || cp /etc/banana/shaders-README.txt $D/banana/shaders/README.txt 2>/dev/null
-# the China branch's warm LCD shader. A copy already on the card is left as it is.
+# the China branch's LCD shaders. A copy already on the card is left as it is.
 [ -f $D/banana/shaders/4xlcd-subpixel-warm.frag ] || cp /usr/share/banana/shaders/4xlcd-subpixel-warm.frag $D/banana/shaders/ 2>/dev/null || true
+[ -f $D/banana/shaders/4xlcd-subpixel-original.frag ] || cp /usr/share/banana/shaders/4xlcd-subpixel-original.frag $D/banana/shaders/ 2>/dev/null || true
 # Apps tiles. Written only when missing, so a card that removed one keeps it removed.
 mkdir -p $D/store/tiles
 if [ ! -f $D/store/tiles/Syncthing.sh ]; then

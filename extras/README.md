@@ -80,3 +80,10 @@
 - **作者**：**香香猛男**
 - **下载**：[BananaOS-Manager-win64.zip](https://github.com/zjz1012/BananaLinux/releases/download/extras-v1/BananaOS-Manager-win64.zip)（Windows 64 位桌面工具）
 - **怎么用**：电脑端解压后直接运行 `BananaOS管理器.exe`。
+
+---
+
+## 9. GBAds 遮罩切换器（轻量化优化版，约 4.1 MB）
+- **原开发者**：**香香猛男** ｜ **实现与优化**：**Zhimiao**
+- **下载**：[bezelswitch-addon.zip](https://github.com/zjz1012/BananaLinux/releases/download/extras-v1/bezelswitch-addon.zip)（适用 RG DS Plus，需先在商店安装 GBA DS）
+- **怎么用**：解压后将 `store/` 合并复制到 TF 卡数据分区根目录（`/data/`），回到掌机 **应用（Apps）** 打开 `BezelSwitch` 即可一键预览并切换 8 套遮罩。

@@ -14,7 +14,7 @@
 | :--- | :--- | :--- | :--- |
 | **【中国区特供】** | **推荐大多数国内玩家** | 基于 **v0.7.0**，内置上万条中文 ROM 封面自动刮削、拼音输入法、商店与 PortMaster 国内加速、国内 OTA、Syncthing / LinkSave 存档同步、NDS 暖色着色器 | [v0.7.0-bananaosCN（Latest）](https://github.com/zjz1012/BananaLinux/releases/tag/v0.7.0-bananaosCN)（`.img.gz` 与 `.update.tar`） |
 | **【纯净汉化】** | 仅需官方原版 + 完整中文 | 同步官方 **v0.7.0** 原版功能，仅合入完整简/繁双中文翻译 | [v0.7.0-zh.1](https://github.com/zjz1012/BananaLinux/releases/tag/v0.7.0-zh.1)（`.img.gz` 完整镜像与 `.update.tar` 升级包） |
-| **【增强外挂】** | 使用官方系统、按需加装功能 | 零系统分区改动，解压到 TF 卡即用（PortMaster 加速 / 32 位兼容 / Syncthing / 拼音输入法 / LinkSave 存档同步 / NDS 4xLCD 暖色着色器） | [extras-v1](https://github.com/zjz1012/BananaLinux/releases/tag/extras-v1) |
+| **【增强外挂】** | 使用官方系统、按需加装功能 | 零系统分区改动，解压到 TF 卡即用（PortMaster 加速 / 32 位兼容 / Syncthing / 拼音输入法 / LinkSave / NDS 暖色与原色着色器 / PC 管理器） | [extras-v1](https://github.com/zjz1012/BananaLinux/releases/tag/extras-v1) |
 
 > [!TIP]
 > 新刷机请下载对应机型的完整镜像（`.img.gz`）；已有旧版 BananaOS 可直接下载增量升级包（`.update.tar`）离线升级。如遇开机或系统异常，请参考 [docs/FIRST-BOOT.md](docs/FIRST-BOOT.md) 收集日志。

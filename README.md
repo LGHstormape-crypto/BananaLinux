@@ -62,6 +62,18 @@
 
 如果你在使用过程中发现**漏翻、误译、排版过长或术语不统一**，欢迎直接在 [Issues](https://github.com/zjz1012/BananaLinux/issues) 中提交反馈（附带截图或英文原文更佳），也可以直接发起 Pull Request 共同完善。
 
-## 致谢
+## 社区贡献者与致谢
 
-感谢 [JorreFog](https://github.com/JorreFog) 及所有 BananaLinux 贡献者打造了优秀的双屏掌机系统，感谢 **Majirefy** 与 **Zhimiao** 共同合作完成简体中文汉化与持续维护。本仓库遵循原项目的开源协议。
+感谢 [JorreFog](https://github.com/JorreFog) 及所有 BananaLinux 贡献者打造了优秀的双屏掌机系统，也感谢以下中文社区开发者共同完善汉化、外挂与生态（以及未留 GitHub 账号的社区作者 **LQ**）：
+
+<table>
+  <tr>
+    <td align="center"><a href="https://github.com/zjz1012"><img src="https://github.com/zjz1012.png?size=80" width="60" alt="zjz1012"/><br/><sub><b>Zhimiao</b></sub></a><br/><sub>汉化 / 特供版 / 外挂</sub></td>
+    <td align="center"><a href="https://github.com/Majirefy"><img src="https://github.com/Majirefy.png?size=80" width="60" alt="Majirefy"/><br/><sub><b>Majirefy</b></sub></a><br/><sub>汉化维护 / 原生应用</sub></td>
+    <td align="center"><a href="https://github.com/xboo1985"><img src="https://github.com/xboo1985.png?size=80" width="60" alt="xboo1985"/><br/><sub><b>xboo1985</b></sub></a><br/><sub>DraStic / 播放器汉化</sub></td>
+    <td align="center"><a href="https://github.com/acggxx"><img src="https://github.com/acggxx.png?size=80" width="60" alt="acggxx"/><br/><sub><b>acggxx</b></sub></a><br/><sub>无线文件服务器</sub></td>
+    <td align="center"><a href="https://github.com/luguiyi"><img src="https://github.com/luguiyi.png?size=80" width="60" alt="luguiyi"/><br/><sub><b>luguiyi</b></sub></a><br/><sub>LinkSave 上游</sub></td>
+  </tr>
+</table>
+
+本仓库遵循原项目的开源协议。

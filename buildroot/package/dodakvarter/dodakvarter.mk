@@ -4,9 +4,9 @@
 #
 ################################################################################
 
-# From ROCKNIXDS (dodakvarter/ in Bananalinux/ROCKNIXDS): 0.3.0, as in the RG DS Plus test build 7 (refs/testers/plus-test-7)
-DODAKVARTER_VERSION = ed9e3b543e6891ec4d75ceb490f73d37ebe84002
-DODAKVARTER_SITE = $(call github,Bananalinux,ROCKNIXDS,$(DODAKVARTER_VERSION))
+# From zjz1012/ROCKNIXDS (feat/dodakvarter-zh): 0.3.0 with Simplified Chinese localization & pixel CJK font
+DODAKVARTER_VERSION = 70c6828a18c80e5f15d7baf0b00dcf7bde157d46
+DODAKVARTER_SITE = $(call github,zjz1012,ROCKNIXDS,$(DODAKVARTER_VERSION))
 DODAKVARTER_LICENSE = MIT
 DODAKVARTER_LICENSE_FILES = LICENSE
 DODAKVARTER_DEPENDENCIES = libdrm sdl2

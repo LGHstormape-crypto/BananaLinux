@@ -77,5 +77,6 @@
 ---
 
 ## 8. BananaOS 管理器（Windows PC 端工具）
+- **作者**：**香香猛男**
 - **下载**：[BananaOS-Manager-win64.zip](https://github.com/zjz1012/BananaLinux/releases/download/extras-v1/BananaOS-Manager-win64.zip)（Windows 64 位桌面工具）
 - **怎么用**：电脑端解压后直接运行 `BananaOS管理器.exe`。

@@ -353,9 +353,9 @@ int main(int argc, char **argv) {
                 input_event ev;
                 while (read(pf.fd, &ev, sizeof(ev)) == sizeof(ev)) {
                     if (ev.type == EV_KEY && ev.value == 1) {
-                        if (ev.code == BTN_EAST || ev.code == KEY_ESC || ev.code == BTN_B) {
+                        if (ev.code == BTN_SOUTH || ev.code == KEY_ESC || ev.code == KEY_BACKSPACE) {
                             quit = true;
-                        } else if (ev.code == BTN_SOUTH || ev.code == KEY_ENTER || ev.code == BTN_A) {
+                        } else if (ev.code == BTN_EAST || ev.code == KEY_ENTER) {
                             if (st.running) system("sh /data/syncthing/stop.sh >/dev/null 2>&1");
                             else system("sh /data/syncthing/start.sh >/dev/null 2>&1");
                             usleep(300000);

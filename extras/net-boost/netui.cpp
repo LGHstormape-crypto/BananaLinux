@@ -1049,8 +1049,8 @@ int main(int argc, char **argv) {
                     }
                 }
                 if (ev.value != 1) continue;
-                bool isA = (ev.code == BTN_SOUTH || ev.code == KEY_ENTER);
-                bool isB = (ev.code == BTN_EAST  || ev.code == KEY_ESC);
+                bool isA = (ev.code == BTN_EAST  || ev.code == KEY_ENTER);
+                bool isB = (ev.code == BTN_SOUTH || ev.code == KEY_ESC || ev.code == KEY_BACKSPACE);
                 bool isX = (ev.code == BTN_NORTH);
                 bool isY = (ev.code == BTN_WEST);
                 if (isB) {

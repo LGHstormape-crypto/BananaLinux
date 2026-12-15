@@ -422,8 +422,8 @@ int main(int argc, char **argv) {
                 input_event ev;
                 while (read(pf.fd, &ev, sizeof(ev)) == sizeof(ev)) {
                     if (ev.type != EV_KEY || ev.value != 1) continue;
-                    if (ev.code == BTN_EAST || ev.code == KEY_ESC || ev.code == BTN_B) quit = true;
-                    else if (st.phase != Phase::Syncing && st.phase != Phase::Blocked && (ev.code == BTN_SOUTH || ev.code == KEY_ENTER || ev.code == BTN_A)) {
+                    if (ev.code == BTN_SOUTH || ev.code == KEY_ESC || ev.code == KEY_BACKSPACE) quit = true;
+                    else if (st.phase != Phase::Syncing && st.phase != Phase::Blocked && (ev.code == BTN_EAST || ev.code == KEY_ENTER)) {
                         if (st.phase == Phase::Unconfigured) break;
                         runSync(st.phase == Phase::Conflict ? "upload" : "sync");
                     } else if (st.phase == Phase::Conflict &&

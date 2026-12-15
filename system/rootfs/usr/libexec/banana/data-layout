@@ -49,4 +49,8 @@ if [ ! -f $D/store/tiles/NetBoost.sh ]; then
     printf '#!/bin/sh\nexec /usr/libexec/banana/run-netboost\n' > $D/store/tiles/NetBoost.sh
     chmod +x $D/store/tiles/NetBoost.sh 2>/dev/null || true
 fi
+if [ ! -f $D/store/tiles/FileManager.sh ]; then
+    printf '#!/bin/sh\nexec /usr/libexec/banana/run-filemanager\n' > $D/store/tiles/FileManager.sh
+    chmod +x $D/store/tiles/FileManager.sh 2>/dev/null || true
+fi
 exit 0

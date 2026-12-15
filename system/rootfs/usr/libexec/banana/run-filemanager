@@ -1,0 +1,3 @@
+#!/bin/sh
+export BFM_DIR=/usr/share/banana/filemanager
+exec python3 /usr/share/banana/filemanager/menu.py

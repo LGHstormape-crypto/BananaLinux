@@ -18,6 +18,7 @@ DODAKVARTER_SRC = main.c game.c mapgen.c world.c props.c render.c hud.c menu.c u
 # as its build.sh, with Buildroot's GCC (-ffp-contract=off: the same floating point results as the tests); SDL2's
 # headers only (the KMS backend runs it; SDL is loaded at run time for a window elsewhere)
 define DODAKVARTER_BUILD_CMDS
+	sed -i 's/\.lang = LANG_EN/.lang = LANG_ZH/' $(@D)/dodakvarter/src/save.c
 	cd $(@D)/dodakvarter && $(TARGET_CC) $(TARGET_CFLAGS) -O2 -ffp-contract=off -w \
 		-DDK_VERSION="\"$$(cat VERSION)\"" -I$(STAGING_DIR)/usr/include/libdrm -I$(STAGING_DIR)/usr/include/SDL2 \
 		-o dodakvarter $(addprefix src/,$(DODAKVARTER_SRC)) -ldrm -lm -lpthread -ldl

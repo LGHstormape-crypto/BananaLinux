@@ -1,6 +1,9 @@
 #!/bin/sh
 # Ports 入口：BananaFileManager 文件管理（SDL2 菜单）。A 启动/停止，B 退出；30 秒无操作自动退出。
 # 1.8：sdl2 先用包内自带的 libs（没装 PortMaster 也能起菜单）；菜单起不来就直接把服务拉起来，并写日志。
+# Ports entry: BananaFileManager with the SDL2 menu. A starts/stops the server, B exits;
+# the menu auto-exits after 30 s of no input. If the menu cannot start at all, the server
+# is started directly and everything lands in launcher.log / menu.log.
 
 D=${BFM_DIR:-/data/BananaFileManager}
 LOG=$D/launcher.log
@@ -20,6 +23,7 @@ note() {
 
 if [ ! -f "$D/menu.py" ]; then
     echo "BananaFileManager: $D/menu.py 不存在，请把包里 BananaFileManager 目录放到 /data 下" >&2
+    echo "BananaFileManager: $D/menu.py is missing, put the BananaFileManager folder under /data" >&2
     exit 1
 fi
 mkdir -p "$D" 2>/dev/null

@@ -1,282 +1,295 @@
 # BananaFileManager（文件管理服务）
 
-在 DSP 掌机上跑一个文件服务器（HTTP + HTTPS 双端口），用电脑浏览器管理掌机文件——不用数据线、不用 SMB 映射。
+给掌机用的浏览器文件服务器：同一个 Wi-Fi 下的电脑或手机浏览器里就能浏览、上传、下载掌机
+文件，不用数据线、不用 SMB 映射。纯 Python 3 标准库，一个文件，零依赖。跑在 BananaOS 上
+（Anbernic RG DS Plus / RK3568），任何带 `python3` 的 Linux 也都能跑。
 
-## 截图
+A tiny browser-based file server for retro handhelds (**BananaOS** / Anbernic RG DS
+Plus, RK3568): browse, upload and download the files on the device from any
+browser on the same Wi-Fi — no USB cable, no SMB mount. Plain Python 3 standard
+library, one file, zero dependencies.
 
-| 文件列表（勾了三行，上面那条是批量操作） | 深色主题 |
+- **一个包两种语言 / one package, both languages**：界面默认跟系统语言（BananaOS 设置里的语言，
+  `/data/banana/settings.conf` 的 `language=`），网页右上角 **🌐** 一键切换，选择记在当前
+  浏览器（cookie `bfm_lang`）；`BFM_LANG=zh|en` 可临时指定。掌机菜单同样跟系统语言。
+  The UI follows the system language (`language=` in `/data/banana/settings.conf`,
+  then `$LANG`); **🌐** in the page header flips it per browser (cookie `bfm_lang`);
+  `BFM_LANG=zh|en` forces one. The handheld menu follows the same setting.
+- **双端口 / two ports**：`http://IP:8080/`（明文，更快、无证书提示）和 `https://IP:8443/`（自签 TLS）
+- **两个根 / two roots**：卡1 `/data` 和 卡2 `/run/sd2`（插着才显示）
+- 分片上传断点续传 · 机内复制 / 移动 · 文件名搜索 · 整目录流式 ZIP64 · 深色主题 · 触屏卡片界面
+
+---
+
+## 截图 / Screenshots
+
+| 中文 / Chinese | |
 |---|---|
-| ![文件列表，勾选三行后的批量操作条](../docs/screenshots/zh-desktop.png) | ![同一列表的深色主题](../docs/screenshots/zh-dark.png) |
-
+| ![文件列表，勾选三行后的批量操作条](docs/screenshots/zh-desktop.png) | ![同一列表的深色主题](docs/screenshots/zh-dark.png) |
+| 文件列表，勾了三行，上面那条是批量操作 | 深色主题 |
+| ![roms/neogeo 目录，面包屑是 根目录 / roms / neogeo](docs/screenshots/zh-folders.png) | ![窄窗口下的卡片式列表，批量条固定在底部](docs/screenshots/zh-mobile.png) |
 | 子目录（带面包屑） | 手机竖屏 |
+
+| English | |
 |---|---|
-| ![roms/neogeo 目录，面包屑是 根目录 / roms / neogeo](../docs/screenshots/zh-folders.png) | ![窄窗口下的卡片式列表，批量条固定在底部](../docs/screenshots/zh-mobile.png) |
+| ![File list with three rows ticked, the batch bar above the table](docs/screenshots/en-desktop.png) | ![The same list in the dark theme](docs/screenshots/en-dark.png) |
+| File list — three rows ticked for one action | Dark theme |
+| ![NEOGEO roms folder, breadcrumb Root / roms / neogeo](docs/screenshots/en-folders.png) | ![Card layout on a narrow window, batch bar at the bottom](docs/screenshots/en-mobile.png) |
+| A subfolder, with the breadcrumb | Phone layout |
 
-都是这一版在 RG DS Plus 上跑出来的真实界面，列表里就是卡里真实的文件；排序方式和
-明暗主题都记在浏览器里，换目录、刷新都保持。
+都是这版在 RG DS Plus 上跑出来的真实界面；排序、明暗主题和语言都记在浏览器里。
+Captured from this build on an RG DS Plus; the sort order, theme and language are
+remembered per browser.
 
-## 功能
+---
+
+## 中文说明
+
+### 功能
 
 - 浏览器里**浏览目录 / 下载 / 上传**（可多选）/ 删除 / 重命名 / 新建文件夹
-- **上传文件夹**：点「📁 上传文件夹」选一个目录，整棵树按原结构传到当前目录（浏览器支持 `webkitdirectory` 即可，Chrome / Edge / Safari 都行）
-- **拖拽上传**：把文件或整个文件夹直接拖进浏览器窗口，松手就传（文件夹会按原结构自动建子目录）
-- **多任务上传队列**：一边传一边可以再选文件 / 文件夹，后来的排成队列（进度框下方列着每批的状态和百分比），一个传完自动接下一个；进度框底下整队只有一个「暂停 / 继续」键（1.9 起合并，按一下停、再按一下接着传）和一个「取消上传」，暂停时整个队列都停住，不会偷偷接着传下一批
-- **机内复制 / 移动 + 粘贴**：每行「复制」「移动」在「⬇ 下载」左边；点了以后到目标文件夹按「📋 粘贴」即可。数据在掌机内部直接搬，不经过浏览器——1GB 的文件夹也是秒级（同一张卡上是改名，几乎零开销）；跨卡（卡1 ⇄ 卡2）会自动退化成复制 + 删源；目标里有同名会自动改成 `xxx (1)`。复制完可以连续粘贴多次，移动完剪贴板自动清空
-- **防休眠开关**：页面右上角「☕ 防休眠」，打开后这台电脑 / 手机不会因为空闲休眠或锁屏（上传大文件时特别有用）；10 分钟没有上传或文件操作会自动关掉。`https://` 地址下真正生效，`http://` 明文地址受浏览器限制，会如实显示「开（受限）」
-- **手机 / 触屏界面**：窗口窄于 760px 时自动换成卡片式列表（一条一个文件，按钮 40px+ 高）、底部固定「⬆ 上传文件 / 📁 文件夹 / 📋 粘贴」三条大按钮，顶部重复的入口自动收起
-- **搜索文件名**：工具栏中间「🔍 搜索文件名…」输入几个字按回车，就在**当前目录和它下面所有子目录**里递归找（勾上「整张卡」则从这张卡的最外层找）；结果按「完全同名 → 开头匹配 → 包含」排序，命中的字高亮，每行写着所在位置，可以直接「打开 / 📂 所在文件夹 / ⬇ 下载 / 复制 / 移动」。只比文件名、不读文件内容，8 秒内没扫完会先把已找到的返回；`.part` 断点缓存不会被搜出来；结果就在本页展开，不影响正在跑的上传
-- **排序**：点表头「名称 / 大小 / 修改时间」按哪个排，或者用搜索框右边那个选择框；文件夹始终排在最前，选的顺序记在本机，换目录、刷新都保持
-- **多选批量**：勾上几行（或表头那个总开关），可以一次打成 zip 下载、一次复制、一次移动、一次删除；手机上勾选时底部条自动换成批量操作的按钮
-- **整目录打包下载**：文件夹行点「⬇ 下载」直接流式打成 zip 传给你，不在掌机上占临时空间，支持 >4GB（ZIP64）
-- **上传进度弹窗**：右下角实时显示整体百分比、当前文件、已传/总大小、**上传速度**和剩余时间；底下「⏸ 暂停上传 / ▶ 继续上传」一个键切换，「✕ 取消上传」两下确认（暂停后断点留在设备上，可以接着传）
-- **断点续传**：分片上传（4MB），暂停 / 断网 / 关掉页面都不会丢进度；下次打开会把**所有**没传完的任务列出来（各自写着已传多少、还差多少、传到哪），选哪一个就重选一次同名文件从未传完的位置接着传；选「不要了」就把设备上对应的 `.part` 断点缓存清掉
-- **重名冲突提示**：目标目录已有同名文件时弹窗问你——**替换 / 并存（自动改名 `xxx (1).nds`）/ 跳过这个**，可勾选「对后续所有冲突文件都用这个选择」，多文件批量上传不用一个个点
-- **双端口**：`http://IP:8080/`（明文，更快、无证书警告）和 `https://IP:8443/`（加密）同时可用
-- **大文件不卡**：上传是流式落盘（边收边写），内存占用恒定；实测 200MB 文件服务进程只占 23MB 内存。进度回调里只记录一个数字，界面由 400ms 定时器统一刷新，进度条用 `transform` 走合成层，几乎不占电脑主线程
-- **崩了会自己回来**：服务进程异常退出（OOM、意外）后 2 秒自动重启，不用手动点 Ports
-- 两个根随意切：**卡1 `/data`**（游戏、存档、BIOS、设置）和 **卡2 `/run/sd2`**（第二张 TF 卡，插着才显示）
-- **无需账号密码**（打开即用；想加认证就在 `BananaFileManager.py` 顶部填 `USER`/`PASSWORD`）
-- 零依赖：只用 Python 标准库，掌机自带 Python 3.14
+- **上传文件夹**：点「📁 上传文件夹」选一个目录，整棵树按原结构传到当前目录（浏览器支持 `webkitdirectory` 即可）
+- **拖拽上传**：把文件或整个文件夹直接拖进页面，松手就传
+- **智能传游戏**：点「🎮 智能传游戏」一次选中一堆 ROM，按后缀自动归类到 `roms/<机种>/`（gba / nds / gbc / gb / nes / snes / psx / psp / n64 / megadrive / c64 …，不认识的放 `roms/`；目录不存在会自己建）
+- **多任务上传队列**：边传边加，进度框下面列出排队 / 暂停的任务，一个传完自动接下一个；整队一个「⏸ 暂停 / ▶ 继续」键和一个「✕ 取消上传」（点两下确认）
+- **断点续传**：4 MB 分片写到 `xxx.part`；暂停、断网、关掉页面都不丢进度，下次打开会把没传完的任务列出来（已传多少 / 还差多少 / 传到哪），重选一次同名文件从断点接着传；选「不要了」就把 `.part` 缓存删掉
+- **重名冲突提示**：替换 / 并存（自动改名 `xxx (1).nds`）/ 跳过这个，可勾选「对后续所有冲突都用这个选择」
+- **机内复制 / 移动 + 粘贴**：每行「复制」「移动」在「⬇ 下载」左边，到目标文件夹按「📋 粘贴」。同一张卡上是改名（秒完成），跨卡退化成复制 + 删源；重名自动加序号；复制完可连续粘贴，移动完剪贴板自动清空
+- **搜索文件名**：工具栏「🔍 搜索文件名…」，在当前目录及子目录里递归找（勾「整张卡」从最外层找）；命中的字高亮，按「完全同名 → 开头匹配 → 包含」排序，每行写着所在目录，可直接「打开 / 📂 所在文件夹 / ⬇ 下载 / 复制 / 移动」。只比文件名、不读内容，最多 400 条、8 秒 / 20 万项预算；`.part` 不会出现
+- **排序**：点表头「名称 / 大小 / 修改时间」或搜索框右边的下拉框；文件夹始终排最前，选择记在本机
+- **多选批量**：勾上几行（或表头总开关），一次 ZIP 打包下载 / 复制 / 移动 / 删除；手机上勾选时底部条自动换成批量操作
+- **整目录打包下载**：文件夹点「⬇ 下载」直接流式打成 ZIP64 传过来，不占掌机临时空间，支持 >4 GB
+- **上传进度弹窗**：整体百分比、当前文件、已传 / 总大小、上传速度和剩余时间，实时刷新
+- **防休眠（网页端按钮）**：右上角「☕ 防休眠」，`https://` 下用 `navigator.wakeLock` 阻止电脑 / 手机空闲休眠锁屏；`http://` 页面浏览器不给这个 API，会如实显示「开（受限）」；10 分钟无操作自动关。掌机菜单里 **Y 键**是主机端防休眠（写 `/run/banana/transfer.pid`，合盖也不断连）
+- **手机 / 触屏界面**：窗口窄于 760 px 时文件列表变成卡片（一条一个文件，按钮 40px+），底部固定「⬆ 上传文件 / 📁 文件夹 / 📋 粘贴」，搜索结果同样是卡片
+- **深色主题**：右上角「🌙 深色 / ☀️ 浅色」一键切换，记在本地，刷新、换目录都保持
+- **双端口**：`http://IP:8080/`（明文，更快、无证书提示）和 `https://IP:8443/`（加密）同时可用
+- **大文件不卡**：流式落盘，内存占用恒定
+- **崩了会自己回来**：服务进程异常退出后 2 秒自动重启（supervisor）
+- **中英文合一**：同一个文件里两套页面模板（`TPL_ZH` / `TPL_EN`），默认跟系统语言，页面 🌐 可切
+- 两个根随意切：**卡1 `/data`** 和 **卡2 `/run/sd2`**（第二张 TF 卡，插着才显示）
+- **无需账号密码**（打开即用；想加认证就在 `BananaFileManager.py` 顶部填 `USER` / `PASSWORD`）
 
-## 安装
+### 安装
 
 **方式一：一键脚本（推荐）**
 
-把压缩包传到掌机上，解压后跑一次 install.sh：
-
-```bash
-tar xzf BananaFileManager-1.3.tar.gz -C /data
+```sh
+tar xzf BananaFileManager-2.2.tar.gz -C /data
 sh /data/BananaFileManager/install.sh
 ```
 
-脚本会：装到 `/data/BananaFileManager`、装好 Ports 菜单入口和图标、启动服务并打印访问地址。
-（没有 Ports 目录的环境会自动跳过菜单部分，网页功能不受影响。）
+脚本会装到 `/data/BananaFileManager`、装好 Ports 入口和图标、启动服务并打印访问地址。
+没有 Ports 目录的环境会自动跳过菜单部分，网页功能不受影响。
 
-**方式二：手动**
+**方式二：手动**（证书已生成好放在 `cert/`，10 年有效）
 
-```bash
-tar xzf BananaFileManager-1.3.tar.gz -C /data
-cp /data/BananaFileManager/ports/BananaFileManager.sh /data/roms/ports/
-cp /data/BananaFileManager/images/BananaFileManager.png /data/roms/ports/images/
-sh /data/BananaFileManager/start.sh
+```sh
+sh start.sh          # 后台守护进程，脱离启动器进程组
+sh stop.sh
+python3 BananaFileManager.py    # 或者前台直接跑
 ```
 
-证书已生成好（10 年有效），放在 `cert/`，包含 banana / banana.local / localhost / 常见掌机 IP 的 SAN。
-想用自己的证书就替换 `cert/cert.pem` 和 `cert/key.pem` 再重启。
+**方式三：直接放根目录版**：`tools/make-local-package.py` 打的整目录包，解压出来是一个
+`BananaFileManager/` 文件夹（含 `libs/`、`fonts/`、证书、Ports 入口），整个丢到 `/data` 下
+就能 `sh start.sh`，不用装。
 
-## 使用
-
-电脑浏览器打开（两个都行，**推荐 http**）：
-
-```
-http://<掌机IP>:8080/     ← 明文，没有证书警告，速度快
-https://<掌机IP>:8443/    ← 加密
-```
-
-也可以试 `banana.local`（取决于电脑的 mDNS 支持）。
-
-- **用 http:// 就不用管证书**；https 首次会报「证书不安全」——自签证书正常，点「高级 → 继续访问」
-- 打开就是文件列表，没有登录页
-- **上传**：点「⬆ 上传文件」可多选；或直接把文件/文件夹**拖进页面**（拖进来会出现虚线框提示），右下角弹窗实时显示进度、速度、剩余时间，完成后自动刷新列表。服务端边收边写盘，前端进度回调只记一个数字、每 0.4 秒统一刷界面
-- **暂停 / 续传**：进度弹窗右下角「暂停上传」，点了立刻断开当前分片并停下后续队列，断点保留在设备上（`xxx.part`）。同一个页面里可以点「继续上传」接着传；关掉页面也没关系，下次打开会弹窗问你要不要接着上次的任务——选继续就重选一次同名文件，从断开的位置接着传；选不要了就把断点缓存删掉
-- **重名怎么办**：上传前会先读一次目标目录的文件名，发现同名就弹窗问：**替换**（覆盖）/ **并存**（自动改名成 `原名 (1).nds`，不动原文件）/ **跳过这个**。勾上「对后续所有冲突文件都用这个选择」，一次决定，剩下的同批文件照办。弹窗左下角还有「取消整个上传」
-- **下载**：点文件名下载单个文件；点每行左侧「⬇ 下载」下载该行（文件夹会自动打包成 `.zip`）
-- 删除/重命名：每行右侧按钮
-- 根目录切换：顶部的「卡1 /data」「卡2 /run/sd2」
-
-停止：`sh /data/BananaFileManager/stop.sh`
-
-## Ports 菜单入口（推荐）
-
-已装到掌机菜单里：**Ports → BananaFileManager**（带图标）。**点一下 = 开/关切换**，脚本瞬间退出，**不会黑屏**：
-
-- 没运行 → 点一下启动后台服务，立刻回到菜单
-- 运行中 → 点一下停止
-
-**IP 自动识别**：服务启动后，浏览器页面顶部会显示「📡 分享地址」，列出掌机所有可用 IP 的完整 `https://...:8443/` 地址，**点一下即复制**，直接发给别人就能访问（对方和掌机在同一局域网即可）。
-
-不用 SSH、不用记 IP、不用打字。
-
-## 安全说明
-
-- 只在局域网用，别把 8443 暴露到公网（现在是免密码，任何能连上的人都能改文件）
-- 想开认证：在 `BananaFileManager.py` 顶部填 `USER`/`PASSWORD`，重启生效
-- 自签证书是本机生成的，私钥在 `cert/key.pem`，别外传
-
-## 开机自启（可选）
-
-BananaOS 没有从 `/data` 自动执行的开机钩子（rcS/inittab 都在只读分区）。想每次开机自动启，
-只能在系统包里加启动脚本（要重打更新包），或者每次手动 `sh /data/BananaFileManager/start.sh`。
-
-## 文件清单
+### 使用
 
 ```
-BananaFileManager.py   服务器（Python 标准库 HTTPS + 文件管理）
-menu.py               掌机上的交互菜单（SDL2 全屏）
-cert/cert.pem         自签证书
-cert/key.pem          私钥
-start.sh / stop.sh    启停脚本
-BananaFileManager.sh   Ports 入口（放 /data/roms/ports/）
-BananaFileManager.png  菜单图标（放 /data/roms/ports/images/）
+http://<掌机IP>:8080/     ← 明文，没有证书警告，速度更快（推荐）
+https://<掌机IP>:8443/    ← 加密；首次会报「证书不安全」→ 高级 → 继续访问
 ```
 
-掌机上的目录是 `/data/BananaFileManager`（旧版 `/data/webtransfer` 已清理）。
+也可以试 `banana.local`（取决于电脑的 mDNS 支持）。打开就是文件列表，没有登录页。
 
-## 速度说明（实测数据）
+- **上传**：点「⬆ 上传文件」可多选、「📁 上传文件夹」或直接把文件 / 文件夹拖进页面；
+  进度弹窗显示百分比、当前文件、速度、剩余时间，可暂停 / 继续 / 取消
+- **断点续传**：下次打开会列没传完的任务，选继续就重选一次同名文件从断点接着传
+- **重名**：上传前会读目标目录文件名，同名时问：替换 / 并存（`xxx (1).nds`）/ 跳过
+- **下载**：点文件名，或每行「⬇ 下载」（文件夹自动打包成 zip）
+- **复制 / 移动**：每行「复制」或「移动」→ 进目标文件夹 →「📋 粘贴」
+- **语言**：右上角 🌐 切换中文 / English，立即生效并记在浏览器里；默认跟系统语言
+- **停止**：`sh /data/BananaFileManager/stop.sh`
 
-掌机的 WiFi 芯片（rtl8821cs）是挂在 **SDIO 总线**上的，不是 PCIe，实际吞吐天花板就在这里：
+### Ports 菜单与二维码
+
+装好 Ports 入口后，**Ports → BananaFileManager** 打开全屏菜单：显示服务状态、所有 IP 地址和
+**扫码直达二维码**（手机扫一下就能打开网页）。
+
+- **A 键**：启动 / 停止服务　**Y 键**：开 / 关主机端防休眠　**B 键**：退出
+- 30 秒无操作自动退出；菜单退出后服务继续在后台跑
+- 菜单语言跟系统语言（找不到中文字体时自动英文）
+
+### 安全说明
+
+- 只在局域网用，别把 8080 / 8443 暴露到公网（默认没有密码，任何能连上的人都能改文件）
+- 想开认证：在 `BananaFileManager.py` 顶部填 `USER` / `PASSWORD` 再重启（Cookie 和 Basic Auth 都接受）
+- `cert/` 里的自签私钥是公开随仓库发布的，只防顺手嗅探；在意就自己重新生成一对
+
+### 速度说明（实测）
+
+掌机的 WiFi 芯片（rtl8821cs）挂在 SDIO 总线上，瓶颈在链路而不在软件：
 
 | 项目 | 实测 |
 |---|---|
-| TF 卡写入 | **33 MB/s**（200MB/6s，不是瓶颈） |
-| 2.4GHz WiFi 上传 | 4.7 MB/s |
-| 2.4GHz WiFi 下载 | 4.8 MB/s |
-| 5GHz WiFi 上传 | **5.6~6.0 MB/s** |
-| 纯 TCP（无 HTTP/TLS/写盘） | 4.7 MB/s（说明瓶颈在链路） |
-| 3 条并发连接 | 4.9 MB/s（加并发无收益，链路已饱和） |
+| TF 卡写入 | 33 MB/s（不是瓶颈） |
+| 2.4 GHz WiFi 上传 / 下载 | 4.7 / 4.8 MB/s |
+| 5 GHz WiFi 上传 | 5.6–6.0 MB/s |
+| 纯 TCP（无 HTTP / TLS / 写盘） | 4.7 MB/s（说明链路已跑满） |
+| 3 条并发连接 | 4.9 MB/s（加并发无收益） |
 
-所以 **5~6 MB/s 是这台机器的硬件上限**，与软件实现无关：HTTP 和 HTTPS 速度几乎一样（TLS 开销可忽略），多线程并行也快不了。
+能做的提速只有**连 5 GHz**（约 +25–80%）：Settings → Network 里选带 `-5G` 后缀的 SSID，
+或往 `/data/banana/wifi.conf` 追加 `network={ssid="你的5G" psk="密码" priority=7}`。
 
-能做的提速只有**连 5GHz**（约 +25~80%）。
-在掌机 `Settings → Network` 里选带 `-5G` 后缀的那个 SSID；或者把 `network={ssid="你的5G" psk="密码" priority=7}` 追加到 `/data/banana/wifi.conf`，重启后会自动优先连 5G。
+### 更新记录
 
-## 2.1.1：排序与多选批量
+- **2.2** — 中英文合并成一个包：界面默认跟系统语言（`settings.conf` 的 `language=`），网页右上角 🌐 随时切（cookie `bfm_lang`），`BFM_LANG=zh|en` 可强制；掌机菜单显示二维码 + **Y 键防休眠**；网页加「🎮 智能传游戏」，ROM 按后缀自动归进 `roms/<机种>/`
+- **2.1.1** — 排序（名称 / 大小 / 修改时间，记在本机）、多选批量（一次 ZIP / 复制 / 移动 / 删除）
+- **2.1** — 触屏界面：窄于 760 px 换卡片列表、底部固定操作条、搜索结果也是卡片
+- **2.0** — 文件名搜索（递归、8 秒 / 20 万项预算、最多 400 条、不列 `.part`）
+- **1.9** — 暂停 / 继续合成一个键，加「✕ 取消上传」（两下确认），去掉队列每行的小按钮
+- **1.8** — 续传一步到位；深色主题
+- **1.7** — 多任务上传队列；机内复制 / 移动 / 粘贴；网页端防休眠
+- **1.6** — 断点续传（4 MB 分片 + `.part`）；包内自带 PySDL2 与字体，任何机器都能起菜单
+- **1.3** — 分片上传；**1.0** — 第一版（浏览 / 下载 / 上传 / 重命名 / 删除）
 
-- **排序**：点表头「名称 / 大小 / 修改时间」就在本页把行重排（不用再向掌机要一次列表），再点一次反过来；手机上没有表头，用搜索框右边那个下拉框。文件夹永远排在最前面，选的顺序存在本机，换目录、刷新、明天再来都还是这个顺序
-- **多选**：每行最左边一个勾选框，表头那个勾一下全选。勾上任意一行，列表上方就出现一条操作栏：**⬇ ZIP / 复制 / 移动 / 删除 / 取消**
-  - **ZIP**：选中的文件和文件夹打包成一个 zip 下载，每个都按自己的名字放在压缩包最外层，文件夹连同里面的内容一起保留；用的是原来整目录下载那套流式 ZIP64（不占临时空间、支持 >4GB）
-  - **复制 / 移动**：走的是掌机上原有的剪贴板，选中多项后剪贴板记的是这一批，到目标文件夹点「📋 粘贴」就一个个搬过去，失败几项会告诉你哪几项没成，不会半途停掉
-  - **删除**：先问一句「删除 N 项？删掉就找不回来了。」，然后逐个删，最后汇报成功几项、失败哪几项
-- 手机上勾选时，底部那条上传栏会自动换成批量操作栏，避免两排按钮叠在一起
+---
 
-## 2.1：触屏界面
+## English
 
-### 网页端：手机上也能直接点
-- 窄屏（≤760px）文件列表改成**卡片**：一行一个文件，名字一行、大小时间一行，下面一排大按钮（复制 / 移动 / 下载 / 重命名 / 删除），每个 40px 高，手指点得中
-- **底部固定操作条**：上传文件 / 文件夹 / 粘贴（有剪贴板内容才亮），滚到哪儿都在
-- 顶部去掉重复的根目录切换行和重复的上传按钮，面包屑可以横向滑
-- 搜索结果在手机上也是一条一张卡片
+### Features
 
-### 关于安卓 App
-以前配过一个 WebView 壳的 APK，现在不再随仓库发布 —— 网页端本身已经是触屏布局，
-手机浏览器打开 `http://<掌机IP>:8080/` 就是同样的卡片列表和底部大按钮，装 App 反而多一层。
-
-## 2.0：加文件名搜索
-
-页面上多了一行搜索框（上传按钮下面那条），输入几个字按回车：
-
-1. **范围**：默认搜「当前目录 + 所有子目录」；勾上「整张卡」就从这张卡最外层开始找。搜完点「✕ 关闭」回到原来的列表。
-2. **结果**：每行显示名字（关键词高亮）、所在位置、大小、修改时间；文件夹可以直接「打开」，
-   文件可以「📂 所在文件夹」「⬇ 下载」，也能直接「复制 / 移动」然后再去粘贴。
-3. **快**：后端用 `os.scandir` 一边走一边比，不读文件内容、不跟软链接、不跨出这张卡；
-   最多列 400 条，扫到 8 秒或 20 万项就先返回已找到的，卡不会被拖死。
-4. **不打扰**：结果在同一页里展开，正在跑的上传、暂停 / 继续按钮都不受影响；
-   断点缓存 `xxx.part` 不会出现在结果里。
-
-## 1.9：暂停 / 继续合成一个键，补上「取消上传」
-
-进度框底下原来两个键（「继续上传」和「暂停上传」交替出现），现在合成一个：
-传着的时候是「⏸ 暂停上传」，暂停后同一个位置变成「▶ 继续上传」，按一下就从断点接着传。
-另外：
-
-1. **多了「✕ 取消上传」**。以前想整批不传了，只能挨个点队列里每一行后面的「×」；
-   现在右键位一个「✕ 取消上传」，点一下变成「确认取消？」（4 秒内再点一次才真取消），
-   确认后当前这片中断、队列清空、设备上的 `.part` 断点一起删掉，下次打开不会再问。
-2. **去掉队列里的二级按钮**。进度框下面那几行（排队中 / 已暂停）以前每行都挂着「继续」「×」，
-   小屏上特别难点，现在只显示名字和状态，操作统一在上面那一行。
-   暂停时整个队列都停，点「继续上传」会把所有暂停的任务一起放行。
-
-## 1.8：续传只要一步 / 深色主题
-
-1. **修掉续传弹窗的「点不动」BUG**。1.7 的弹窗里，每个任务后面有「选择文件继续 / 选择文件夹继续」两个按钮，
-   点了会翻出第二层「请重新选择上次的文件」面板 —— 那个面板是 1.6 单个任务时代留下的，里面的按钮绑的
-   `rsPick()` 在 1.7 里已经不存在了。于是：点了按钮 → 系统文件框弹出 → 你关掉它 → 只剩这个面板，
-   再点「选择文件 / 选择文件夹」什么都不会发生（走的是浏览器回调里不存在的函数），要等 45 秒才会自己退回列表。
-   另外那 45 秒里，页面上的「上传文件」按钮还会被当成续传入口劫持。
-2. **续传变成一步**。每个任务只剩一个「🔄 继续传输」：上次传的是文件夹就直接开「选择文件夹」框，
-   上次传的是散文件就直接开多选框 —— 不用你自己挑是文件还是文件夹。选完直接按上次的目标目录、
-   从断点位置接着传，已经传上去的部分一格都不重传。
-   - 换成一个临时生成的 `<input>` 开框，不复用页面按钮，也不会和普通上传互相干扰
-   - 关掉文件框（取消）不再卡住：状态立刻清干净，任务原样留在列表里，随时可以再点一次
-   - 选到的文件和上次对不上（同名同大小）时不硬传，直接提示，任务还留着
-   - 只选中了一部分文件也能续，没选中的留在列表里，断点不丢
-3. **深色主题**。右上角「🌙 深色 / ☀️ 浅色」一键切换，选择记在本地：
-   - 刷新、切换目录（局部刷新 header/main）都保持
-   - 主题类名在 `<head>` 里就先挂上，不会先闪一下白再变黑
-   - 列表、进度框、续传弹窗、重名询问框、拖拽提示都配了深色，不是只反色个背景
-
-## 1.7：多任务队列 / 复制移动 / 防休眠
-
-三件事：
-
-1. **上传队列**。以前同一时间只能传一批，第二批会被「已有上传正在进行」挡回去。现在多批任务排队：进度框显示当前这批，
-   下面列出等着和暂停的任务（状态 + 百分比 + 「继续」/「×」）。它们一个接一个传；单独暂停某一批会把整个队列闸住，
-   不会出现「点了暂停却还在传下一批」。全部完成后显示「全部完成 · N 个任务 · M 个文件 · X MB」。
-2. **复制 / 移动 / 粘贴**。每行「复制」「移动」在「⬇ 下载」左边，上传那一行多了「📋 粘贴」（平时是灰的、按不动）。
-   点复制或移动后按钮变亮并按当前剪贴板改文案（「📋 粘贴（移动）」），到目标文件夹一按就成。
-   - 走的是服务端 `transfer()`：同一张卡上移动 = `os.rename`（瞬间完成，不复制数据），跨卡才复制再删源
-   - 重名自动加序号；把文件夹放进它自己里面、移到自己所在目录，都会被挡住并给出提示
-   - 剪贴板存在 `localStorage`，切目录（整页跳转）也不会丢；移动成功后自动清空
-3. **防休眠**。右上角「☕ 防休眠」，用 `navigator.wakeLock` 阻止设备空闲休眠 / 锁屏。
-   - `https://IP:8443/` 下正常生效，按钮变绿
-   - `http://IP:8080/` 是明文地址，浏览器不给这个 API，按钮会显示「开（受限）」并说明原因（上传本身不受影响，断点也照留）
-   - 10 分钟没有上传进度、也没有翻目录 / 删除 / 重命名 / 复制粘贴这类操作，自动关闭并提示，免得忘了关一直耗电
-
-## 1.6：断点续传（断了、关了页面都能接着传）
-
-上传改成**分片上传**（4MB 一片，`POST /upchunk` 边收边追加到 `xxx.part`），进度和断点都记在
-浏览器 `localStorage` + 设备上的 `.part` 文件里。所以：
-
-- **中途暂停**：进度框里的按钮从「取消上传」变成「暂停上传」，点了当前分片断开、断点留在设备上；
-  同一个页面里还能直接点「继续上传」接着传；
-- **下次打开会问**：重新打开网页时，如果设备上有没传完的任务，会弹窗告诉你「已传 X / Y，还差 Z，
-  目标目录是哪儿」，让你选**继续上传**还是**不要了，删除缓存**；
-- **选继续**：浏览器不允许网页自己读硬盘，所以会让你再选一次同名、同大小的文件（选文件或选文件夹都行），
-  匹配上以后**从断开的位置接着传**，已经传上去的部分一分钱不重传；
-- **选不要了**：把设备上对应的 `.part` 断点缓存文件删掉，`localStorage` 记录也清掉；
-- 断在半片中间也不怕：服务端按实际落盘的字节数回报 `have`，客户端从那里重新对齐接着发；
-- `.part` 文件不会出现在文件列表里，也不会被打进目录下载的 zip。
-
-实测（真机 + 无头浏览器）：24MB 文件传到 32% 暂停 → 刷新页面 → 弹窗「已传 8.0 MB / 24.0 MB（33%）」
-→ 选继续、重选文件 → 从 8MB 起续 → 完成，MD5 与源文件一致；选「不要了」后 `.part` 立刻消失。
-
-## 1.5：上传中切换目录不再打断上传
-
-之前上传大文件时点别的文件夹，浏览器会整页跳转，正在传的 XHR 被浏览器直接掐掉 ——
-上传就这么中断了。1.6 改成：**上传进行中**点目录/面包屑/卡1卡2 时，只抓新列表换掉
-`header` 和 `main` 两块内容（`fetch` + `pushState`），页面不卸载，上传继续跑，进度框照常更新。
-
-- 上传中是"原地换列表"，不上传时点目录还是原来的整页跳转，行为一点没变；
-- 下载链接（`/dl`）不拦，照常直接下载；
-- 每批文件上传前就把「根目录 + 目标路径」固定下来，中途切到别处也不会把剩下的文件传歪；
-- 上传中再点「上传文件」会提示先等当前批次结束，避免两个批次抢同一个进度框；
-- 浏览器后退/前进仍可用（上传中同样走原地换列表）。
-
-## 1.4：换台机器也能跑（修「别人装了就闪退」）
-
-1.3 的菜单依赖 `/data/roms/ports/PortMaster/exlibs` 里的 sdl2。**没装过 PortMaster**
-（或它的 exlibs 被清掉）的机器上，Python 一 `import sdl2` 就 `ModuleNotFoundError`，
-菜单瞬间退出——看起来就是闪退。
-
-1.4 的改动：
-
-| 改动 | 作用 |
+| | |
 |---|---|
-| 包内自带 `libs/sdl2`（PySDL2，75 个文件、约 944KB） | 不装 PortMaster 也能起菜单；有 PortMaster 时仍可用它的 |
-| 字体多路查找 + 包内带 `fonts/PixelifySans-Medium.ttf` | 系统字体路径变了也不至于崩；找不到中文字体自动切英文界面 |
-| 路径全部动态推导（`BFM_DIR` / 脚本自身位置） | 装在第二张卡、或不在 `/data/BananaFileManager` 也能跑 |
-| 面板名重试（去掉 `SDL_KMSDRM_FIRST` 再试一次） | 应对只有 DSI-1 / HDMI 的机器 |
-| 异常兜底 | 菜单崩了先写 `menu.log`（完整 traceback），再直接把服务拉起来，网页照样能用 |
-| 日志 | `launcher.log`（启动环境、退出码）+ `menu.log`（菜单自身） |
+| **Browse / download / upload** | multi-select upload, delete, rename, create folder |
+| **Upload a folder** | pick a directory and the whole tree is recreated here (`webkitdirectory`) |
+| **Smart ROM** | pick a pile of ROM files; each one lands in `roms/<system>/` by extension (gba / nds / gbc / nes / snes / psx / psp / n64 / megadrive / c64 …, unknown → `roms/`; folders are created on demand) |
+| **Drag and drop** | drop files *or* folders straight onto the page |
+| **Upload queue** | keep adding files while one is uploading; batches run one after another behind a single Pause / Resume button and one Cancel upload button |
+| **Resume after a drop** | 4 MB chunks written to `xxx.part`; pause, lose Wi-Fi or close the page and the unfinished tasks are listed next time, continuing from the exact byte |
+| **Name conflicts** | Replace / Keep both (`name (1).nds`) / Skip, with "apply to all remaining" |
+| **Copy / move on the device** + paste | data never crosses the browser, so a 1 GB folder moves instantly on the same card; cross-card falls back to copy + delete |
+| **Search by name** | recursive, under the current folder or the whole card; hits highlighted, sorted exact → prefix → contains, with a location column |
+| **Sort** | click Name / Size / Modified, or pick the order from the box next to the search field; folders stay on top and the choice is remembered |
+| **Multi-select** | tick rows (or the header box) and download them as one ZIP, copy them, move them or delete them in one go |
+| **Folder download** | streams a ZIP64 archive on the fly, no temp file, works past 4 GB |
+| **Live progress** | percentage, current file, speed, ETA; the UI refreshes on a 400 ms timer so the main thread stays free |
+| **Touch UI** | below 760 px the list turns into cards with 40 px targets and a fixed bottom action bar |
+| **Dark theme** | one-click toggle, remembered in `localStorage` |
+| **Sleep guard** | web button keeps the PC / phone awake during long uploads (Wake Lock, HTTPS only, auto-off after 10 min idle); in the handheld menu **Y** toggles the host-side guard (`/run/banana/transfer.pid`) |
+| **Languages** | Chinese and English in one package: follows the system language (`language=` in `/data/banana/settings.conf`, then `$LANG`), 🌐 in the page header flips per browser (cookie `bfm_lang`), `BFM_LANG=zh\|en` forces one |
+| **Self-healing** | the supervisor restarts the server 2 s after a crash |
+| **Optional login** | fill `USER` / `PASSWORD` at the top of the script; empty means no login page |
 
-排障：菜单闪退就把 `/data/BananaFileManager/launcher.log` 和 `menu.log` 发出来，
-里面能直接看到是缺库、缺字体、还是面板不对。
+### Install
 
-手动复现一次（SSH）：
+**One-shot script** (recommended). Copy the folder to the device and run:
 
 ```sh
-PYTHONPATH=/data/BananaFileManager/libs PYSDL2_DLL_PATH=/usr/lib \
-SDL_VIDEODRIVER=kmsdrm SDL_KMSDRM_REQUIRE_DRM_MASTER=0 \
-python3 /data/BananaFileManager/menu.py
+tar xzf BananaFileManager-2.2.tar.gz -C /data
+sh /data/BananaFileManager/install.sh
 ```
 
+It installs to `/data/BananaFileManager`, adds the Ports entry and icon, starts
+the server and prints the URLs. Machines without a Ports folder skip the menu
+part and keep the web UI.
+
+**Manual** — just run it, the certificate ships in `cert/`:
+
+```sh
+sh start.sh                      # background daemon, leaves the launcher's process group
+sh stop.sh
+python3 BananaFileManager.py     # or run it in the foreground
+```
+
+**Drop-in folder** — `python3 tools/make-local-package.py 2.2` builds a zip whose
+`BananaFileManager/` folder (with `libs/`, `fonts/`, the certificate and the
+Ports entry) just goes under `/data`; then `sh start.sh`. Nothing to install.
+
+### Use
+
+Open either address in a browser on the same network (the first one is faster):
+
+```
+http://<handheld-ip>:8080/     plain HTTP, no certificate warning
+https://<handheld-ip>:8443/    TLS with a self-signed certificate
+```
+
+The HTTPS certificate is self-signed: the browser warns once, click
+**Advanced → Proceed**. Data is neither uploaded anywhere nor sent to any third
+party — the script only talks to the browser that opened it.
+
+- **Upload** — "⬆ Upload files" (multi-select), "📁 Upload folder", "🎮 Smart ROM", or drag things onto the page
+- **Pause / resume** — one button that turns into `▶ Resume`; the offsets stay on the device, and a page reload offers to continue where it stopped
+- **Conflicts** — you are asked per file, with a "use this for all" checkbox
+- **Copy / move** — click Copy or Move on a row, open the target folder, click 📋 Paste (paste as often as you like; Move clears the clipboard)
+- **Download** — the file name, or "⬇ Download" on the row; folders are zipped on the fly
+- **Search** — type part of a name, press Enter; tick "Whole card" to start from the top of the card
+- **Language** — 🌐 in the header switches 中文 / English; the choice is kept in a cookie for this browser
+- **Roots** — "Card 1 /data" and "Card 2 /run/sd2" at the top
+
+### Ports menu
+
+With the installer's Ports entry, **Ports → BananaFileManager** shows a small
+full-screen menu: the server state, every IP address and a **QR code** for the
+main HTTP URL. A toggles the server, Y toggles the host-side sleep guard, B
+exits; 30 s of no input closes it. The server keeps running after the menu
+exits, so you are back in the launcher immediately. The menu follows the system
+language as well.
+
+### Security
+
+- **LAN use only.** There is no password by default: anyone who can reach port
+  8080 or 8443 can delete your files. Never expose it to the internet.
+- To require a login, set `USER` and `PASSWORD` at the top of
+  `BananaFileManager.py` and restart. Cookie and Basic Auth are both accepted.
+- The self-signed key pair in `cert/` is public (it ships with this repository).
+  It only protects the local hop against casual sniffing — regenerate it if you
+  care: `openssl req -x509 -newkey rsa:2048 -nodes -keyout cert/key.pem \
+  -out cert/cert.pem -days 3650 -subj "/CN=banana"` and restart.
+
+### Files
+
+```
+BananaFileManager.py   the server (stdlib HTTP + TLS + file manager; TPL_ZH + TPL_EN inside)
+menu.py                on-device menu (SDL2, full screen, QR code, Y = sleep guard)
+install.sh             one-shot installer
+start.sh / stop.sh     start / stop the daemon
+ports/                 Ports launcher (installed to /data/roms/ports/)
+images/                Ports icon
+cert/                  self-signed certificate and key
+fonts/                 bundled pixel font (Pixelify Sans)
+libs/sdl2/             bundled PySDL2, so the menu works without PortMaster
+```
+
+### Measured throughput
+
+The Wi-Fi chip (rtl8821cs) sits on the SDIO bus, so the ceiling is the link, not
+the software:
+
+| | measured |
+|---|---|
+| TF card write | 33 MB/s (not the bottleneck) |
+| 2.4 GHz upload / download | 4.7 / 4.8 MB/s |
+| 5 GHz upload | 5.6–6.0 MB/s |
+| raw TCP, no HTTP/TLS/disk | 4.7 MB/s (so the link is saturated) |
+| 3 parallel connections | 4.9 MB/s (no gain) |
+
+Joining the 5 GHz SSID is the only real speed-up (~+25–80%).
+
+### Changelog
+
+- **2.2** — one package for both languages (system language by default, 🌐 switch per browser, `BFM_LANG` override); QR code + Y sleep guard in the handheld menu; Smart ROM upload in the page
+- **2.1.1** — sort by name / size / modified (folders on top, remembered), and tick rows for one ZIP, one copy, one move or one delete
+- **2.1** — touch UI: card list below 760 px, fixed bottom bars, horizontal crumbs; search results also become cards
+- **2.0** — search by file name (recursive, budgeted at 8 s / 200k entries, 400 hits max, `.part` files excluded)
+- **1.9** — pause and resume merged into one button, added "✕ Cancel upload" (two taps), removed the per-row buttons in the queue
+- **1.8** — resume in one step, dark theme
+- **1.7** — upload queue, copy / move / paste on the device, sleep guard
+- **1.6** — resume after a drop (4 MB chunks); bundled PySDL2 and fonts so the menu runs anywhere
+- **1.3** — chunked upload; **1.0** — first version: browse / download / upload / rename / delete
+
+## License
+
+MIT — see [LICENSE](../LICENSE).

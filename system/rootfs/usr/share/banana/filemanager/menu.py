@@ -2,7 +2,18 @@
 """BananaFileManager 掌机交互菜单（SDL2/KMSDRM，用 PortMaster 同款 sdl2.ext 高层 API）。
 
 由 Ports 入口调用，此时 banana-ui 已让出 DRM master。
-显示服务状态 + 所有 IP 地址；A 键开/关服务，B 键退出；30 秒无操作自动退出。
+显示服务状态 + 所有 IP 地址和二维码；A 键开/关服务，Y 键开/关防休眠，B 键退出；
+30 秒无操作自动退出。中英文同一份代码：T(中文, English) 按系统语言取文案——
+先看 BFM_LANG，再看 /data/banana/settings.conf 的 language=，都没有就中文；
+系统里找不到中文字体时也说英文，不至于屏幕上一堆方框。
+
+Interactive menu for BananaFileManager on the handheld (SDL2/KMSDRM, same
+sdl2.ext API PortMaster uses). Called from the Ports entry after banana-ui has
+released DRM master: status, every IP address and a QR code; A toggles the
+server, Y toggles the sleep guard, B exits; 30 s idle auto-exits. One file for
+both languages: T(zh, en) follows the system language (BFM_LANG, then the
+language= line in /data/banana/settings.conf, default Chinese); with no CJK
+font on the system it speaks English so the screen is never full of boxes.
 
 1.6 的改动都是为了"换台机器也能跑"：
   * sdl2（PySDL2）优先用包内自带的 libs/sdl2，没装 PortMaster 的机器也能起菜单；
@@ -20,12 +31,13 @@ import subprocess
 
 warnings.filterwarnings("ignore", category=DeprecationWarning)
 
-# 装在哪就在哪跑：优先 BFM_DIR，其次标准位置，最后脚本自己所在的目录
-# （放在第二张卡的 roms/ports 里时，标准位置不存在，就按实际路径走）
+# 装在哪就在哪跑：脚本/库/字体跟着 menu.py 所在的目录；可变状态（日志、证书、pid）
+# 在 BFM_DIR（Store 包指向自己的 data/，Ports/本地包默认就是这一目录）。
+# Scripts, libs and fonts live beside menu.py; mutable state (log, cert, pid)
+# stays in BFM_DIR (the Store package points it at data/, kept across updates).
 _HERE = os.path.dirname(os.path.abspath(__file__))
-D = os.environ.get("BFM_DIR") or (
-    "/data/BananaFileManager" if os.path.exists("/data/BananaFileManager/menu.py") else _HERE)
-LOG = D + "/menu.log"
+D = _HERE
+LOG = (os.environ.get("BFM_DIR") or _HERE) + "/menu.log"
 
 # ---- 让 sdl2 找得到：包内优先，其次 PortMaster，最后系统 ----
 for _p in (
@@ -72,14 +84,18 @@ LATIN = _first_existing([
 ] + sorted(glob.glob("/usr/share/banana/**/fonts/*.ttf", recursive=True))
   + sorted(glob.glob("/usr/share/banana/**/fonts/*.otf", recursive=True)))
 
-_sys_lang = ""
-try:
-    for _l in open("/data/banana/settings.conf", encoding="utf-8"):
-        if _l.strip().startswith("language") and "=" in _l:
-            _sys_lang = _l.split("=", 1)[1].strip().lower()
-except OSError:
-    pass
-EN = (not CJK) or (_sys_lang and not _sys_lang.startswith("zh"))  # 没中文字体就说英文，别让屏幕上一堆方框
+# 语言：BFM_LANG 强制 > BananaOS 的 /data/banana/settings.conf（language=zh-cn / en-us）
+# Language: BFM_LANG first, then BananaOS settings.conf (language=zh-cn / en-us)
+_sys_lang = (os.environ.get("BFM_LANG") or "").strip().lower()
+if not _sys_lang:
+    try:
+        for _l in open("/data/banana/settings.conf", encoding="utf-8"):
+            if _l.strip().startswith("language") and "=" in _l:
+                _sys_lang = _l.split("=", 1)[1].strip().strip('"').lower()
+    except OSError:
+        pass
+# 没中文字体就说英文，别让屏幕上一堆方框；系统语言不是中文也说英文
+EN = bool((not CJK) or (_sys_lang and not _sys_lang.startswith("zh")))
 
 
 def T(zh, en):
@@ -272,8 +288,8 @@ def toggle_nosleep():
 
 def running():
     try:
-        return ":8443 " in subprocess.run(["netstat", "-lnt"], capture_output=True,
-                                          text=True, timeout=2).stdout
+        out = subprocess.run(["netstat", "-lnt"], capture_output=True, text=True, timeout=2).stdout
+        return bool(re.search(r":(?:8080|8443)\s", out))
     except Exception:
         return False
 

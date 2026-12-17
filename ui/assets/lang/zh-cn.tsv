@@ -3493,3 +3493,20 @@ settings	Settings: updates (progress and errors)	another BananaOS card is in the
 settings	Settings: updates (progress and errors)	the package has no {_fdt}, the device tree slot {slot} starts with: nothing was written	更新包缺少槽位 {slot} 启动所需的设备树 {_fdt}：未写入任何内容
 settings	Settings: updates (progress and errors)	slot {slot}'s entry in extlinux.conf doesn't name its own kernel, root and device tree: nothing was written	extlinux.conf 中槽位 {slot} 的条目未指定其内核、根分区和设备树：未写入任何内容
 settings	Settings: updates (progress and errors)	{partition} is named {pn}, not banana-root-{slot}: nothing was written	{partition} 的名称为 {pn}，而非 banana-root-{slot}：未写入任何内容
+menu	Menu	It ended at once (status {WIFEXITED}).	程序立即退出（状态码 {WIFEXITED}）。
+menu	Menu	The game couldn't start	无法启动游戏
+menu	Menu	The game didn't start	游戏未能启动
+menu	Menu	The menu could not start it: {errno}	菜单无法启动：{errno}
+menu	Menu	didn't start: %s	未能启动：%s
+menu	Menu	ra-coreopts: {value}	核心选项：{value}
+menu	Menu	refused: %s	已拒绝：%s
+menu	Menu	run-retroarch: buttons: {value}	RetroArch 按键：{value}
+menu	Menu	run-retroarch: core {value}	RetroArch 核心：{value}
+menu	Menu	run-retroarch: picture size {value}	RetroArch 画面大小：{value}
+menu	Menu	run-retroarch: resuming {value}	RetroArch 恢复进度：{value}
+menu	Menu	run-retroarch: screen border {value}	RetroArch 屏幕边框：{value}
+menu	Menu	run-retroarch: state slot {value}	RetroArch 即时存档位：{value}
+menu	Menu	run-retroarch: the {value}	RetroArch：{value}
+settings	Settings: updates (progress and errors)	the update repository changed since the check: Check for updates again	检查更新后更新源已变更，请重新检查更新
+menu	Menu	{prog} cannot be started (no executable bit)	无法启动 {prog}（缺少可执行权限）
+menu	Menu	{prog} is missing from this image	当前系统镜像缺少 {prog}

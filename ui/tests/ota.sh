@@ -62,6 +62,8 @@ V=0.4.1 u stable check; has stable state=newer; has stable latest=0.4.2; has sta
 R=$OUT/web/repos
 "$HERE/tests/fake-releases.sh" "$R/Bananalinux/BananaLinux" "" "$WEB/repos/Bananalinux/BananaLinux/"
 cp "$R/Bananalinux/BananaLinux/feed.json" "$R/Bananalinux/BananaLinux/releases"
+"$HERE/tests/fake-releases.sh" "$R/zjz1012/BananaLinux" "" "$WEB/repos/zjz1012/BananaLinux/"
+cp "$R/zjz1012/BananaLinux/feed.json" "$R/zjz1012/BananaLinux/releases"
 "$HERE/tests/fake-releases.sh" "$R/Some-One/BananaLinux.fork" "" "$WEB/repos/Some-One/BananaLinux.fork/"
 sed 's/0\.5\.0/0.5.1/g' "$R/Some-One/BananaLinux.fork/feed.json" > "$R/Some-One/BananaLinux.fork/releases"
 ur() {   # ur <case> <update_repo's value, or ""> <command>...: as u, the RG DS Plus on 0.4.2, with no test feed

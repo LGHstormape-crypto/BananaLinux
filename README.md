@@ -13,7 +13,7 @@
 | 分类 | 适用人群 | 包含内容 | 下载入口 |
 | :--- | :--- | :--- | :--- |
 | **【中国区特供】** | **推荐大多数国内玩家** | 基于 **v0.8.0**，内置中文 ROM 封面刮削、拼音输入法、NetBoost 网络自检与代理、BananaFileManager 扫码传文件、BezelSwitch 遮罩、ONScripter、Syncthing / LinkSave、NDS 双 4xLCD 着色器、Döda Kvarter 默认中文 | [v0.8.0-bananaosCN（Latest · 支持在线 OTA）](https://github.com/zjz1012/BananaLinux/releases/tag/v0.8.0-bananaosCN)（`.img.gz` 与 `.update.tar`） |
-| **【纯净汉化】** | 仅需官方原版 + 完整中文 | 同步官方 **v0.7.0** 原版功能，仅合入完整简/繁双中文翻译 | [v0.7.0-zh.1](https://github.com/zjz1012/BananaLinux/releases/tag/v0.7.0-zh.1)（`.img.gz` 完整镜像与 `.update.tar` 升级包） |
+| **【纯净汉化】** | 仅需官方原版 + 完整中文 | 同步官方 **v0.8.0** 原版功能，仅合入完整简/繁双中文翻译 | [v0.8.0-zh.1](https://github.com/zjz1012/BananaLinux/releases/tag/v0.8.0-zh.1)（`.img.gz` 完整镜像与 `.update.tar` 升级包） |
 | **【增强外挂】** | 使用官方系统、按需加装功能 | 零系统分区改动，解压到 TF 卡即用（PortMaster 加速 / 32 位兼容 / Syncthing / 拼音输入法 / LinkSave / NDS 暖色与原色着色器 / PC 管理器） | [extras-v1](https://github.com/zjz1012/BananaLinux/releases/tag/extras-v1) |
 
 > [!TIP]

@@ -195,13 +195,34 @@ SECTION = re.compile(r"(?ms)^\[ons\][ \t]*\r?$.*?(?=^\[|\Z)")
 CORE = re.compile(r"(?m)^core\.ons[ \t]*=[ \t]*onsyuri[ \t]*\r?$(?:\n)?")
 
 
-STANDARD = HEADER + "ext = txt dat nsa sar\nrun = " + RUN + " %ROM%\n"
+LEGACY_ONS = HEADER + "ext = txt dat nsa sar\nrun = " + RUN + " %ROM%\n"
+STANDARD = LEGACY_ONS + "perf = performance\n"
 
 
 def repair(block):
     block = block.replace("\r\n", "\n")
     block = re.sub(r"(?m)^ext = txt,dat,nsa,sar[ \t]*$", "ext = txt dat nsa sar", block)
-    return re.sub(r"(?m)^run = " + RUN + r"[ \t]*$", "run = " + RUN + " %ROM%", block)
+    block = re.sub(r"(?m)^run = " + RUN + r"[ \t]*$", "run = " + RUN + " %ROM%", block)
+
+    # Only upgrade the exact wizard template. Leave other launchers and explicit
+    # per-system clock choices alone, including a deliberately empty perf key.
+    if block.strip() == LEGACY_ONS.strip():
+        return STANDARD + block[len(LEGACY_ONS):]
+    return block
+
+
+def migrate_ons():
+    path = CONF / "systems.conf"
+    text = (read(path) or b"").decode()
+    matches = list(SECTION.finditer(text))
+    if len(matches) != 1 or not owned_section(matches[0].group()):
+        return
+    match = matches[0]
+    block = match.group()
+    if block.replace("\r\n", "\n").strip() == STANDARD.strip():
+        return
+    with transaction() as change:
+        change(path, (text[:match.start()] + repair(block) + text[match.end():]).encode())
 
 
 def owned_section(block):
@@ -370,6 +391,8 @@ def done():
 
 
 def main(action, app=None):
+    if action == "migrate-ons":
+        return migrate_ons()
     if action == "status":
         return status()
     if action == "done":

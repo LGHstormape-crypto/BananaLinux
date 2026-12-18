@@ -128,6 +128,24 @@ class Card(unittest.TestCase):
         self.assertEqual((old / "Save01.LSD").read_bytes(), b"player")
         self.assertEqual((old / "RPG_RT.ldb").read_bytes(), b"new")
 
+    def test_ons_clocks(self):
+        systems = self.conf / "systems.conf"
+        self.main("migrate-ons")
+        self.assertFalse(systems.exists())
+        self.main("add", "onscripter")
+        self.assertIn("perf = performance\n", systems.read_text())
+        legacy = self.g["LEGACY_ONS"]
+        prefix, suffix = "[gba]\nperf = steady\n", "[nds]\nperf = balanced\n"
+        systems.write_text(prefix + legacy + suffix)
+        for _ in range(2):
+            self.main("migrate-ons")
+            self.assertEqual(systems.read_text(), prefix + legacy + "perf = performance\n" + suffix)
+        for extra in ("perf = balanced\n", "perf = steady\n", "perf =\n", "custom = yes\n"):
+            original = prefix + legacy + extra + suffix
+            systems.write_text(original)
+            self.main("migrate-ons")
+            self.assertEqual(systems.read_text(), original)
+
     def test_migrate(self):
         systems = self.conf / "systems.conf"
         old = self.g["HEADER"] + "ext = txt,dat,nsa,sar\nrun = " + self.g["RUN"] + " "

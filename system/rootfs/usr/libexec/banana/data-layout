@@ -31,8 +31,9 @@ mkdir -p $D/banana/shaders; cmp -s /etc/banana/shaders-README.txt $D/banana/shad
 [ -f $D/banana/shaders/4xlcd-subpixel-warm.frag ] || cp /usr/share/banana/shaders/4xlcd-subpixel-warm.frag $D/banana/shaders/ 2>/dev/null || true
 [ -f $D/banana/shaders/4xlcd-subpixel-original.frag ] || cp /usr/share/banana/shaders/4xlcd-subpixel-original.frag $D/banana/shaders/ 2>/dev/null || true
 [ -f $D/banana/net.conf ] || cp /usr/share/banana/net-boost/net.conf $D/banana/net.conf 2>/dev/null || true
-# Always ensure the unified CN Apps Manager tile exists in Apps
+# Always ensure the unified CN Apps Manager tile + icon exists in Apps
 mkdir -p $D/store/tiles
 printf '#!/bin/sh\nexec /usr/libexec/banana/run-cn-apps\n' > $D/store/tiles/CNApps.sh
 chmod +x $D/store/tiles/CNApps.sh 2>/dev/null || true
+/usr/libexec/banana/cn-gamelist-sync add CNApps.sh "中国区应用管理" CNApps.png "离线勾选安装与管理中国区内置应用" 2>/dev/null || true
 exit 0

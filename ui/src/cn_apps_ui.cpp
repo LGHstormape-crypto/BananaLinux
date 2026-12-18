@@ -172,13 +172,20 @@ static void applySelection(std::vector<AppEntry> &apps) {
         std::string tilePath = std::string("/data/store/tiles/") + a.tile;
         if (!a.checked) {
             unlink(tilePath.c_str());
-            if (strcmp(a.id, "filemanager") == 0) unlink("/data/store/tiles/FileManager.sh");
+            system((std::string("/usr/libexec/banana/cn-gamelist-sync del ") + a.tile + " 2>/dev/null").c_str());
+            if (strcmp(a.id, "filemanager") == 0) {
+                unlink("/data/store/tiles/FileManager.sh");
+                system("/usr/libexec/banana/cn-gamelist-sync del FileManager.sh 2>/dev/null");
+            } else if (strcmp(a.id, "onscripter") == 0) {
+                system("python3 -c 'import re,pathlib; p=pathlib.Path(\"/data/banana/systems.conf\"); p.exists() and p.write_text(re.sub(r\"\\n?\\[ons\\][\\s\\S]*?(?=\\n\\[|\\Z)\", \"\", p.read_text()))' 2>/dev/null");
+            }
             a.installed = false;
             continue;
         }
         if (strcmp(a.id, "netboost") == 0) {
             writeFileStr(tilePath, "#!/bin/sh\nexec /usr/libexec/banana/run-netboost\n");
             chmod(tilePath.c_str(), 0755);
+            system("/usr/libexec/banana/cn-gamelist-sync add NetBoost.sh '网络加速与代理' NetBoost.png '手柄录入局域网代理 IP/端口 + 镜像与 GitHub 测速' 2>/dev/null");
             unlink("/data/roms/ports/网络加速.sh");
             unlink("/data/roms/ports/网络加速-卸载.sh");
         } else if (strcmp(a.id, "filemanager") == 0) {
@@ -191,19 +198,24 @@ static void applySelection(std::vector<AppEntry> &apps) {
             }
             writeFileStr(tilePath, "#!/bin/sh\nexport BFM_DIR=/data/store/apps/bananafilemanager\nexec python3 /data/store/apps/bananafilemanager/menu.py\n");
             chmod(tilePath.c_str(), 0755);
+            system("/usr/libexec/banana/cn-gamelist-sync add BananaFileManager.sh '无线文件传输' BananaFileManager.png '像素卡片界面 + 手机扫码上传 + 防休眠' 2>/dev/null");
             unlink("/data/store/tiles/FileManager.sh");
+            system("/usr/libexec/banana/cn-gamelist-sync del FileManager.sh 2>/dev/null");
             unlink("/data/roms/ports/BananaFileManager.sh");
         } else if (strcmp(a.id, "syncthing") == 0) {
             writeFileStr(tilePath, "#!/bin/sh\nexec /usr/libexec/banana/run-syncthing\n");
             chmod(tilePath.c_str(), 0755);
+            system("/usr/libexec/banana/cn-gamelist-sync add Syncthing.sh 'Syncthing 同步' Syncthing.png '跨设备同步 /data/saves 游戏存档' 2>/dev/null");
             unlink("/data/roms/ports/Syncthing.sh");
         } else if (strcmp(a.id, "linksave") == 0) {
             writeFileStr(tilePath, "#!/bin/sh\nexec /usr/libexec/banana/run-linksave\n");
             chmod(tilePath.c_str(), 0755);
+            system("/usr/libexec/banana/cn-gamelist-sync add LinkSave.sh 'LinkSave 同步' LinkSave.png 'WebDAV 游戏内存档同步（与家庭服务器互斥）' 2>/dev/null");
             unlink("/data/roms/ports/LinkSave.sh");
         } else if (strcmp(a.id, "bezelswitch") == 0) {
             writeFileStr(tilePath, "#!/bin/sh\nexec /usr/libexec/banana/run-bezelswitch\n");
             chmod(tilePath.c_str(), 0755);
+            system("/usr/libexec/banana/cn-gamelist-sync add BezelSwitch.sh 'GBA DS 遮罩' BezelSwitch.png '8 套 1024×768 GBA DS 边框遮罩实时切换' 2>/dev/null");
         } else if (strcmp(a.id, "onscripter") == 0) {
             system("mkdir -p /data/retroarch/cores /data/roms/ons /data/banana && cp -f /usr/share/banana/ons/onsyuri_libretro.so /data/retroarch/cores/ && cp -f /usr/share/banana/ons/onsyuri_libretro.info /data/retroarch/cores/");
             system("grep -q '^\\[ons\\]' /data/banana/systems.conf 2>/dev/null || printf '\\n[ons]\\nname = ONScripter\\nmaker = Visual Novel\\nfolder = /data/roms/ons\\next = txt,dat,nsa,sar\\nrun = /usr/libexec/banana/run-retroarch onsyuri %ROM%\\n' >> /data/banana/systems.conf");

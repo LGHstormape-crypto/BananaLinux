@@ -9,7 +9,10 @@
 #   netctl update [--dry]                 代下载最新的系统升级包
 #   netctl forget                         清掉代理探测缓存（换代理后立刻重测）
 
-NET=${NET:-/data/banana-net}
+if [ -z "${NET:-}" ]; then
+	[ -f /usr/share/banana/net-boost/lib.sh ] && NET=/usr/share/banana/net-boost || NET=/data/banana-net
+fi
+[ -f /data/banana/net.conf ] && export CONF=${CONF:-/data/banana/net.conf}
 . "$NET/lib.sh" 2>/dev/null || {
 	echo "缺少 $NET/lib.sh" >&2
 	exit 1

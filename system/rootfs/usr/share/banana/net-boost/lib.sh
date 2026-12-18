@@ -12,10 +12,10 @@
 #      这样 clash 没开的时候各处只是"跳过代理"，而不是每个请求先等一下超时。
 
 : "${NET:=/data/banana-net}"
-CONF=$NET/net.conf
-LOG=$NET/net.log
-PROXY_CACHE=$NET/.proxy-ok
-MIRROR_CACHE=$NET/.mirror-ok
+CONF=${CONF:-$NET/net.conf}
+LOG=/data/banana/logs/net.log
+PROXY_CACHE=/tmp/.banana-proxy-ok
+MIRROR_CACHE=/tmp/.banana-mirror-ok
 GH_DEFAULT_MIRRORS="https://ghfast.top/ https://gh-proxy.com/"
 
 log() {

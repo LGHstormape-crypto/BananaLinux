@@ -205,9 +205,10 @@ static void applySelection(std::vector<AppEntry> &apps) {
             writeFileStr(tilePath, "#!/bin/sh\nexec /usr/libexec/banana/run-bezelswitch\n");
             chmod(tilePath.c_str(), 0755);
         } else if (strcmp(a.id, "onscripter") == 0) {
-            system("mkdir -p /data/retroarch/cores /data/roms/ons && cp -f /usr/share/banana/ons/onsyuri_libretro.so /data/retroarch/cores/ && cp -f /usr/share/banana/ons/onsyuri_libretro.info /data/retroarch/cores/");
-            writeFileStr(tilePath, "#!/bin/sh\nexec /usr/libexec/banana/run-ons\n");
-            chmod(tilePath.c_str(), 0755);
+            system("mkdir -p /data/retroarch/cores /data/roms/ons /data/banana && cp -f /usr/share/banana/ons/onsyuri_libretro.so /data/retroarch/cores/ && cp -f /usr/share/banana/ons/onsyuri_libretro.info /data/retroarch/cores/");
+            system("grep -q '^\\[ons\\]' /data/banana/systems.conf 2>/dev/null || printf '\\n[ons]\\nname = ONScripter\\nmaker = Visual Novel\\nfolder = /data/roms/ons\\next = txt,dat,nsa,sar\\nrun = /usr/libexec/banana/run-retroarch onsyuri %ROM%\\n' >> /data/banana/systems.conf");
+            system("grep -q '^core\\.ons' /data/banana/settings.conf 2>/dev/null || printf '\\ncore.ons = onsyuri\\n' >> /data/banana/settings.conf");
+            unlink(tilePath.c_str());
             system("rm -f /data/roms/ports/ONS*.sh");
         }
         a.installed = true;
@@ -338,13 +339,14 @@ int main(int argc, char **argv) {
         { "syncthing",   "Syncthing 跨设备同步存档",  "原生像素开关，浏览器 IP:8384 同步 /data/saves",   "Syncthing.sh",         "",         false, false },
         { "linksave",    "LinkSave WebDAV 存档同步",  "同步游戏内存档，与家庭服务器自动互斥防冲突",     "LinkSave.sh",          "",         false, false },
         { "bezelswitch", "BezelSwitch GBA DS 遮罩",   "8 套 1024×768 边框遮罩与实时预览（RG DS Plus）",  "BezelSwitch.sh",       "Plus专享", false, false },
-        { "onscripter",  "ONScripter Yuri 视觉小说",  "内置 onsyuri_libretro 核心与 /roms/ons 目录",     "ONScripter.sh",        "",         false, false },
+        { "onscripter",  "ONScripter Yuri 视觉小说",  "主界面新增 ONScripter 原生机种栏（放 /roms/ons）",     "ONScripter.sh",        "",         false, false },
     };
 
     bool anyInstalled = false;
     for (auto &a : apps) {
         a.installed = fileExists(std::string("/data/store/tiles/") + a.tile);
         if (strcmp(a.id, "filemanager") == 0 && fileExists("/data/store/tiles/FileManager.sh")) a.installed = true;
+        if (strcmp(a.id, "onscripter") == 0) a.installed = (system("grep -q '^\\[ons\\]' /data/banana/systems.conf 2>/dev/null") == 0);
         a.checked = a.installed;
         if (a.installed) anyInstalled = true;
     }

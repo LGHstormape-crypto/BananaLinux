@@ -13,14 +13,22 @@ ICONS = "/usr/share/banana/cn-icons"
 
 
 def load_root():
-    if os.path.exists(XML_PATH):
+    if os.path.exists(XML_PATH) and os.path.getsize(XML_PATH) > 0:
         try:
             tree = ET.parse(XML_PATH)
             root = tree.getroot()
             if root.tag == "gameList":
                 return root
-        except Exception:
-            pass
+            raise ValueError(f"unexpected root tag: {root.tag}")
+        except Exception as e:
+            bak = XML_PATH + ".bak"
+            if not os.path.exists(bak):
+                try:
+                    shutil.copy2(XML_PATH, bak)
+                except Exception:
+                    pass
+            sys.stderr.write(f"cn-gamelist-sync: refused to overwrite corrupt {XML_PATH}: {e}\n")
+            return None
     return ET.Element("gameList")
 
 
@@ -43,6 +51,8 @@ def main():
     tile = sys.argv[2]
     rel_path = "./" + tile
     root = load_root()
+    if root is None:
+        return 2
 
     # Remove any existing matching entry
     for g in list(root.findall("game")):

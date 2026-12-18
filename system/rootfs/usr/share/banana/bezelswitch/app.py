@@ -36,6 +36,7 @@ PACKAGE_APP = "bezelswitch"
 
 os.environ["SDL_KMSDRM_FIRST"] = "DSI-1"
 
+os.makedirs(os.path.dirname(LOG_PATH), exist_ok=True)
 _logf = open(LOG_PATH, "a", buffering=1)
 
 
@@ -341,8 +342,8 @@ class Assets:
         self.pcursor = read_asset(pc["cursor"])
         self.pcw, self.pch = pc["w"], pc["h"]
         self.pill = pc["rect"]
-        self.pill_img = open(os.path.join(ASSETS, pc.get("file", "pill.rgba")), "rb").read()
-        self.pill_on = open(os.path.join(ASSETS, pc.get("on", "pill_on.rgba")), "rb").read()
+        self.pill_img = read_asset(pc.get("file", "pill.rgba"))
+        self.pill_on = read_asset(pc.get("on", "pill_on.rgba"))
         self.pill_on_w = pc.get("on_w", pc["rect"][2])
         self.pill_on_h = pc.get("on_h", pc["rect"][3])
         self.pill_on_pad = pc.get("on_pad", 0)

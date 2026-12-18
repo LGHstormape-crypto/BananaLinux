@@ -55,6 +55,79 @@ class Card(unittest.TestCase):
         self.assertNotIn("[ons]", (self.conf / "systems.conf").read_text())
         self.assertFalse(list((self.data / "retroarch/cores").glob("*")))
 
+    def easy_fixture(self):
+        src = self.share / "easyrpg"
+        if os.environ.get("EASYRPG_FIXTURE"):
+            import shutil
+            shutil.copytree(os.environ["EASYRPG_FIXTURE"], src)
+        else:
+            for name in ("easyrpg-menu.py", "easyrpg-picker.py", "launch.sh", "launch-game.sh",
+                         "bin/commit-cache.py", "assets/gbk_table.bin", "runtime/easyrpg_libretro.so"):
+                (src / name).parent.mkdir(parents=True, exist_ok=True)
+                (src / name).write_bytes(b"payload")
+            (src / "VERSION").write_text("0.6.4\n")
+        return self.data / "store/apps/easyrpg"
+
+    def test_easy_lifecycle(self):
+        app = self.easy_fixture()
+        systems = self.conf / "systems.conf"
+        systems.write_text("[gba]\nname = GBA\n")
+        tile = self.tiles / "EasyRPG.sh"
+        core = self.data / "retroarch/cores/easyrpg_libretro.so"
+        for _ in range(2):
+            self.main("add", "easyrpg")
+            self.assertEqual(self.g["easy_state"](), "managed")
+            self.assertTrue(os.access(tile, os.X_OK))
+            self.assertTrue(os.access(app / "launch-game.sh", os.X_OK))
+            self.assertEqual(systems.read_text().count("[easyrpg]"), 1)
+            self.assertIn("launch-game.sh %ROM%", systems.read_text())
+            self.assertTrue(core.is_file())
+            self.assertEqual(len(ET.parse(self.xml).findall("game")), 1)
+        save = self.data / "roms/easyrpg/Save01.lsd"
+        save.write_bytes(b"save")
+        (app / "ui-lang.conf").write_text("zh")
+        self.main("del", "easyrpg")
+        self.assertEqual(save.read_bytes(), b"save")
+        self.assertEqual((app / "ui-lang.conf").read_text(), "zh")
+        self.assertEqual(systems.read_text(), "[gba]\nname = GBA\n")
+        self.assertFalse(tile.exists() or core.exists() or (app / "launch.sh").exists())
+        self.assertIsNone(self.g["easy_state"]())
+
+    def test_easy_store_takeover(self):
+        app = self.easy_fixture()
+        self.main("add", "easyrpg")
+        (app / "VERSION").write_text("0.7.0")
+        self.assertEqual(self.g["easy_state"](), "external")
+        for action in ("add", "del"):
+            with self.assertRaises(ValueError):
+                self.main(action, "easyrpg")
+        self.assertEqual((app / "VERSION").read_text(), "0.7.0")
+
+    def test_easy_rollback(self):
+        app = self.easy_fixture()
+        core = self.data / "retroarch/cores/easyrpg_libretro.so"
+        core.parent.mkdir(parents=True)
+        core.write_bytes(b"existing")
+        self.xml.write_text("<broken>")
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.main("add", "easyrpg")
+        self.assertIsNone(self.g["easy_state"]())
+        self.assertFalse((app / "launch.sh").exists())
+        self.assertFalse((self.conf / "systems.conf").exists())
+        self.assertEqual(core.read_bytes(), b"existing")
+
+    def test_easy_save_migration(self):
+        tool = LIB.parents[4] / "buildroot/package/banana-easyrpg/commit-cache.py"
+        old, new = self.data / "cache", self.data / "stage"
+        old.mkdir()
+        new.mkdir()
+        (old / "Save01.LSD").write_bytes(b"player")
+        (new / "Save01.LSD").write_bytes(b"default")
+        (new / "RPG_RT.ldb").write_bytes(b"new")
+        subprocess.run(["python3", tool, new, old], check=True)
+        self.assertEqual((old / "Save01.LSD").read_bytes(), b"player")
+        self.assertEqual((old / "RPG_RT.ldb").read_bytes(), b"new")
+
     def test_migrate(self):
         systems = self.conf / "systems.conf"
         old = self.g["HEADER"] + "ext = txt,dat,nsa,sar\nrun = " + self.g["RUN"] + " "

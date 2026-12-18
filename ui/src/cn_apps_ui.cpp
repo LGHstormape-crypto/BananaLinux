@@ -183,8 +183,13 @@ static void renderUI(Canvas &cv, Font &font, const std::vector<AppEntry> &apps, 
     font.draw(cv, "中国区内置应用管理", 60, 44, 22, GOLD);
     font.draw(cv, "v" + ver + " · 离线安装 · 兼容商店", 580, 50, 13, GRAY, 2);
 
+    // Keep six full-height rows; scroll the seventh into view on Plus.
+    if (apps.size() > 6) {
+        font.draw(cv, std::to_string(sel + 1) + "/" + std::to_string(apps.size()), 328, 49, 14, GOLD, 1);
+    }
+    int first = std::max(0, sel - 5);
     int y = 96;
-    for (int i = 0; i < (int)apps.size(); ++i, y += 46) {
+    for (int i = first; i < std::min(first + 6, (int)apps.size()); ++i, y += 46) {
         const auto &a = apps[i];
         bool act = (i == sel);
         cv.fillRoundRect(42, y, 556, 40, 8, act ? 0x2F3549 : PANEL);
@@ -192,7 +197,11 @@ static void renderUI(Canvas &cv, Font &font, const std::vector<AppEntry> &apps, 
 
         cv.fillRoundRect(56, y + 9, 22, 22, 5, a.checked ? 0x1F4D3A : 0x161925);
         cv.strokeRoundRect(56, y + 9, 22, 22, 5, 2, a.checked ? GREEN : BORDER);
-        if (a.checked) font.draw(cv, "✓", 67, y + 10, 16, GREEN, 1);
+        // The bundled pixel font has no checkmark glyph.
+        if (a.checked) {
+            for (int j = 0; j < 5; ++j) cv.fillRect(60 + j, y + 19 + j, 3, 3, GREEN);
+            for (int j = 0; j < 9; ++j) cv.fillRect(64 + j, y + 23 - j, 3, 3, GREEN);
+        }
 
         font.draw(cv, a.name, 90, y + 5, 16, act ? GOLD : BODY);
         font.draw(cv, a.desc, 90, y + 23, 12, DIM);
@@ -295,6 +304,8 @@ int main(int argc, char **argv) {
         apps.push_back({ "bezelswitch", "BezelSwitch GBA DS 遮罩", "8 套 1024×768 边框遮罩与实时预览（RG DS Plus）", "Plus 专属", false, false });
     }
     apps.push_back({ "onscripter", "ONScripter Yuri 视觉小说", "主界面新增 ONScripter 原生机种栏（放 /roms/ons）", "", false, false });
+
+    apps.push_back({ "easyrpg", "EasyRPG 中文游戏选择器", "RPG Maker 2000 / 2003 · 游戏放入 /roms/easyrpg", "0.6.4", false, false });
 
     if (!loadState(apps)) return 1;
     bool anyInstalled = std::any_of(apps.begin(), apps.end(), [](const AppEntry &a) { return a.installed; });

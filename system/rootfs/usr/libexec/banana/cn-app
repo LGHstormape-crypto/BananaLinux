@@ -256,7 +256,100 @@ def ons(install, change):
     change(settings, prefs.encode())
 
 
+EASY_VERSION = b"0.6.4"
+EASY_TILE = b'#!/bin/sh\nexec /data/store/apps/easyrpg/launch.sh "$@"\n'
+EASY_SECTION = """[easyrpg]
+name = EasyRPG (RPG Maker 2000/2003)
+maker = EasyRPG
+folder = easyrpg
+ext = ldb zip lzh easyrpg squashfs sqsh
+run = /data/store/apps/easyrpg/launch-game.sh %ROM%
+perf = powersave
+always = yes
+"""
+EASY_HEADER = re.compile(r"(?im)^[ \t]*\[[ \t]*easyrpg[ \t]*\][ \t]*\r?$")
+
+
+def easy_state():
+    app = DATA / "store/apps/easyrpg"
+    marker = read(CONF / ".cn-easyrpg")
+    script = read(TILES / "EasyRPG.sh")
+    version = read(app / "VERSION")
+    systems = (read(CONF / "systems.conf") or b"").decode()
+    sections = EASY_HEADER.findall(systems)
+    if not marker:
+        if script is not None or version is not None or sections or (app / "launch.sh").exists():
+            return "external"
+        return None
+    # The Store replaces the launcher and VERSION. Never reclaim its installation.
+    if (script not in (None, EASY_TILE) or (version is not None and version.strip() != EASY_VERSION)
+            or (sections and (len(sections) != 1 or EASY_SECTION not in systems))):
+        return "external"
+    return "managed"
+
+
+def easyrpg(install, change):
+    state = easy_state()
+    if state == "external":
+        raise ValueError("EasyRPG belongs to another installer")
+    if not state and not install:
+        return
+    source = SHARE / "easyrpg"
+    app = DATA / "store/apps/easyrpg"
+    marker = CONF / ".cn-easyrpg"
+    systems = CONF / "systems.conf"
+    text = (read(systems) or b"").decode()
+    core = DATA / "retroarch/cores/easyrpg_libretro.so"
+    runtime = source / "runtime/easyrpg_libretro.so"
+    owned_core = read(marker) == b"with-core" or not core.exists()
+    if install:
+        for name in ("easyrpg-menu.py", "easyrpg-picker.py", "launch.sh", "launch-game.sh",
+                     "bin/commit-cache.py", "assets/gbk_table.bin", "runtime/easyrpg_libretro.so"):
+            if not (source / name).is_file():
+                raise FileNotFoundError(name)
+        if core.exists() and not core.stat().st_size:
+            raise ValueError("empty EasyRPG core")
+        if (source / "VERSION").read_bytes().strip() != EASY_VERSION:
+            raise ValueError("unexpected EasyRPG version")
+        (DATA / "roms/easyrpg").mkdir(parents=True, exist_ok=True)
+        if DATA == Path("/data") and Path("/run/sd2/Roms").is_dir():
+            try:
+                Path("/run/sd2/Roms/easyrpg").mkdir(exist_ok=True)
+            except OSError:
+                pass  # Optional second card may be read-only.
+        if not EASY_HEADER.search(text):
+            text += ("\n" if text and not text.endswith("\n") else "") + EASY_SECTION
+    else:
+        text = text.replace(EASY_SECTION, "", 1)
+
+    # The native launcher uses -L with an absolute path. No global core setting,
+    # theme changes or standalone installer on every launch.
+    for path in source.rglob("*"):
+        if not path.is_file() or path.name in ("install.sh", "uninstall.sh"):
+            continue
+        dest = app / path.relative_to(source)
+        if path == runtime:
+            if not owned_core:
+                continue
+            dest = core
+        payload = path.read_bytes()
+        previous = read(dest)
+        if previous is not None and previous != payload:
+            if install:
+                raise ValueError("preserve modified file: " + str(dest))
+            continue
+        change(dest, payload if install else None, 0o755 if path.suffix == ".sh" else 0o644)
+    change(systems, text.encode())
+    change(marker, (b"with-core" if owned_core else b"app-only") if install else None)
+    change(TILES / "EasyRPG.sh", EASY_TILE if install else None, 0o755)
+    args = ["add", "EasyRPG.sh", "EasyRPG", "EasyRPG.png", "RPG Maker 2000 / 2003 中文游戏选择器"]
+    subprocess.run([LIB / "cn-gamelist-sync", *(args if install else ["del", "EasyRPG.sh"])], check=True)
+
+
 def status():
+    state = easy_state()
+    if state:
+        print("easyrpg", state)
     for app, (name, _, _) in APPS.items():
         script = read(TILES / (name + ".sh"))
         if script is not None:
@@ -286,6 +379,8 @@ def main(action, app=None):
     with transaction() as change:
         if app == "onscripter":
             ons(action == "add", change)
+        elif app == "easyrpg":
+            easyrpg(action == "add", change)
         else:
             tile(app, action == "add", change)
 

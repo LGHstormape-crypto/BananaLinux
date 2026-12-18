@@ -1,0 +1,294 @@
+#!/usr/bin/env python3
+"""Manage only the launchers shipped by the CN wizard. Each app commits independently."""
+import os
+import re
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+from contextlib import contextmanager
+from pathlib import Path
+
+DATA = Path("/data")
+USR = Path("/usr")
+LIB = USR / "libexec/banana"
+SHARE = USR / "share/banana"
+CONF = DATA / "banana"
+TILES = DATA / "store/tiles"
+BFM = DATA / "store/apps/bananafilemanager"
+APPS = {
+    "netboost": ("NetBoost", "网络加速与代理", "手柄录入局域网代理 IP/端口 + 镜像与 GitHub 测速"),
+    "filemanager": ("BananaFileManager", "无线文件传输", "手机扫码上传 + 防休眠"),
+    "syncthing": ("Syncthing", "Syncthing 同步", "跨设备同步 /data/saves 游戏存档"),
+    "linksave": ("LinkSave", "LinkSave 同步", "WebDAV 游戏内存档同步（与家庭服务器互斥）"),
+    "bezelswitch": ("BezelSwitch", "GBA DS 遮罩", "8 套 1024×768 GBA DS 边框遮罩实时切换"),
+}
+
+
+def read(path):
+    try:
+        return path.read_bytes()
+    except FileNotFoundError:
+        return None
+
+
+@contextmanager
+def transaction():
+    # Keep rollback files on the same volume: restoring them needs no extra
+    # card space even after a subsequent write hits ENOSPC.
+    undo = []
+
+    def stage(path, content, mode):
+        stream = tempfile.NamedTemporaryFile(dir=path.parent, delete=False)
+        tmp = Path(stream.name)
+        try:
+            with stream:
+                stream.write(content)
+                stream.flush()
+                os.fsync(stream.fileno())
+            # exFAT uses the mount's fmask and cannot store arbitrary Unix modes.
+            if (tmp.stat().st_mode & 0o777) != 0o777:
+                tmp.chmod(mode)
+            if mode & 0o111 and not os.access(tmp, os.X_OK):
+                raise PermissionError(path)
+            return tmp
+        except Exception:
+            tmp.unlink(missing_ok=True)
+            raise
+
+    def change(path, content, mode=0o644):
+        old = read(path)
+        if old == content and (old is None or not mode & 0o111 or os.access(path, os.X_OK)):
+            return
+        path.parent.mkdir(parents=True, exist_ok=True)
+        backup = stage(path, old, path.stat().st_mode & 0o777) if old is not None else None
+        undo.append((path, backup))
+        if content is None:
+            path.unlink()
+        else:
+            tmp = stage(path, content, mode)
+            try:
+                os.replace(tmp, path)
+            finally:
+                tmp.unlink(missing_ok=True)
+
+    try:
+        yield change
+    except Exception:
+        for path, backup in reversed(undo):
+            try:
+                if backup is None:
+                    path.unlink(missing_ok=True)
+                else:
+                    os.replace(backup, path)
+            except OSError as error:
+                print("rollback:", error, file=sys.stderr)
+        raise
+    else:
+        for _, backup in undo:
+            if backup is not None:
+                backup.unlink(missing_ok=True)
+
+
+def launcher(app):
+    if app == "filemanager":
+        return f"#!/bin/sh\nexport BFM_DIR={BFM}\nexec python3 {BFM}/menu.py\n".encode()
+    return f"#!/bin/sh\nexec {LIB}/run-{app}\n".encode()
+
+
+def filemanager(change):
+    version = (read(BFM / "VERSION") or b"").strip()
+    if version and (not re.fullmatch(rb"\d+(\.\d+)*", version)
+                    or tuple(map(int, version.split(b"."))) > (2, 3)):
+        if not (BFM / "menu.py").is_file():
+            raise ValueError("incomplete Store installation")
+        return
+    src = SHARE / "filemanager"
+    for name in ("menu.py", "BananaFileManager.py", "start.sh", "stop.sh"):
+        if not (src / name).is_file():
+            raise FileNotFoundError(name)
+    for path in src.rglob("*"):
+        if path.is_file():
+            dst = BFM / path.relative_to(src)
+            if path.parent.name == "cert" and dst.exists():
+                continue
+            change(dst, path.read_bytes(), 0o755 if path.suffix == ".sh" else 0o644)
+    change(BFM / "VERSION", b"2.3\n")
+
+
+def stop_owned(app):
+    # LinkSave runs synchronously in its UI. Never kill unrelated client processes.
+    if app == "syncthing":
+        if (DATA / "syncthing/syncthing.pid").exists():
+            subprocess.run(["sh", SHARE / "syncthing/stop.sh"], check=True)
+        return
+    elif app == "filemanager":
+        pidfile = BFM / "BananaFileManager.pid"
+        program = BFM / "BananaFileManager.py"
+    else:
+        return
+    raw = (read(pidfile) or b"").strip()
+    if not raw.isdigit() or int(raw) <= 1:
+        return
+    pid = int(raw)
+    cmd = Path(f"/proc/{pid}/cmdline")
+    args = (read(cmd) or b"").split(b"\0")
+    if len(args) < 2 or args[1] != os.fsencode(program):
+        return
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except ProcessLookupError:
+        return
+    for _ in range(40):
+        if not read(cmd):
+            pidfile.unlink(missing_ok=True)
+            return
+        time.sleep(.05)
+    raise RuntimeError("service still running")
+
+
+LEGACY_FILE = b"#!/bin/sh\nexec /usr/libexec/banana/run-filemanager\n"
+
+
+def tile(app, install, change):
+    name, title, desc = APPS[app]
+    path = TILES / (name + ".sh")
+    script = launcher(app)
+    old = read(path)
+    if old is not None and old != script:
+        if install:
+            return  # Keep a Store/custom launcher intact.
+        raise ValueError("external launcher")
+    legacy = TILES / "FileManager.sh"
+    migrate = app == "filemanager" and read(legacy) == LEGACY_FILE
+    if not install and old is None and not migrate:
+        return
+    args = ["del", path.name]
+    if install:
+        if app == "filemanager":
+            filemanager(change)
+        elif not os.access(LIB / ("run-" + app), os.X_OK):
+            raise FileNotFoundError(app)
+        if app in ("syncthing", "linksave") and not os.access(USR / "bin" / app, os.X_OK):
+            raise FileNotFoundError(app)
+        args = ["add", path.name, title, name + ".png", desc]
+    else:
+        stop_owned(app)
+    change(path, script if install else None, 0o755)
+    if migrate:
+        change(legacy, None)
+        args += ["--remove-old-filemanager"]
+    if install:
+        # Remove only known wrappers. Leave similarly named user scripts alone.
+        ports = DATA / "roms/ports"
+        port = ports / ("网络加速.sh" if app == "netboost" else path.name)
+        if read(port) == script:
+            change(port, None)
+    # Last fallible operation: cn-gamelist-sync publishes XML by atomic rename.
+    subprocess.run([LIB / "cn-gamelist-sync", *args], check=True)
+
+
+RUN = "/usr/libexec/banana/run-retroarch onsyuri"
+HEADER = "[ons]\nname = ONScripter\nmaker = Visual Novel\nfolder = /data/roms/ons\n"
+SECTION = re.compile(r"(?ms)^\[ons\][ \t]*\r?$.*?(?=^\[|\Z)")
+CORE = re.compile(r"(?m)^core\.ons[ \t]*=[ \t]*onsyuri[ \t]*\r?$(?:\n)?")
+
+
+STANDARD = HEADER + "ext = txt dat nsa sar\nrun = " + RUN + " %ROM%\n"
+
+
+def repair(block):
+    block = block.replace("\r\n", "\n")
+    block = re.sub(r"(?m)^ext = txt,dat,nsa,sar[ \t]*$", "ext = txt dat nsa sar", block)
+    return re.sub(r"(?m)^run = " + RUN + r"[ \t]*$", "run = " + RUN + " %ROM%", block)
+
+
+def owned_section(block):
+    return repair(block).strip() == STANDARD.strip()
+
+
+def ons(install, change):
+    systems = CONF / "systems.conf"
+    settings = CONF / "settings.conf"
+    text = (read(systems) or b"").decode()
+    prefs = (read(settings) or b"").decode()
+    match = SECTION.search(text)
+    if not match and not install:
+        return
+    block = match.group() if match else ""
+    if match and not owned_section(block):
+        if install:
+            return
+        raise ValueError("custom ONS system")
+    ownership = CONF / ".cn-ons-owned"
+    # cn5 installed these three files/keys together. Track prior user files
+    # explicitly on fresh installs, so disabling never takes those away.
+    saved = read(ownership)
+    owned = set(saved.decode().split()) if saved is not None else (
+        {"so", "info", "setting"} if match else set())
+    if install:
+        (DATA / "roms/ons").mkdir(parents=True, exist_ok=True)
+        if match:
+            fixed = repair(block)
+            text = text[:match.start()] + fixed + text[match.end():]
+        else:
+            text += "\n" + STANDARD
+        if not re.search(r"(?m)^\s*core\.ons\s*=", prefs):
+            owned.add("setting")
+            prefs += "\ncore.ons = onsyuri\n"
+    else:
+        text = text[:match.start()] + text[match.end():]
+        if "setting" in owned:
+            prefs = CORE.sub("", prefs)
+    for ext in ("so", "info"):
+        name = "onsyuri_libretro." + ext
+        src = (SHARE / "ons" / name).read_bytes()
+        dest = DATA / "retroarch/cores" / name
+        previous = read(dest)
+        if install and previous is None:
+            owned.add(ext)
+            change(dest, src)
+        elif not install and ext in owned and previous == src:
+            change(dest, None)
+    change(ownership, " ".join(sorted(owned)).encode() if install else None)
+    change(systems, text.encode())
+    change(settings, prefs.encode())
+
+
+def status():
+    for app, (name, _, _) in APPS.items():
+        script = read(TILES / (name + ".sh"))
+        if script is not None:
+            print(app, "managed" if script == launcher(app) else "external")
+        elif app == "filemanager" and read(TILES / "FileManager.sh") == LEGACY_FILE:
+            print(app, "managed")
+    section = SECTION.search((read(CONF / "systems.conf") or b"").decode())
+    if section:
+        print("onscripter", "managed" if owned_section(section.group()) else "external")
+
+
+def done():
+    rev = (read(Path("/etc/banana/cn-apps-rev")) or b"").strip()
+    if not rev:
+        rev = (read(Path("/etc/banana/version")) or b"").strip() or b"0.8.0"
+    with transaction() as change:
+        change(CONF / ".cn-apps-rev", rev + b"\n")
+
+
+def main(action, app=None):
+    if action == "status":
+        return status()
+    if action == "done":
+        return done()
+    if action not in ("add", "del"):
+        raise ValueError(action)
+    with transaction() as change:
+        if app == "onscripter":
+            ons(action == "add", change)
+        else:
+            tile(app, action == "add", change)
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:])

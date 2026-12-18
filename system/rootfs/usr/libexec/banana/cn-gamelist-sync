@@ -40,8 +40,15 @@ def save_root(root):
         ET.indent(tree, space="  ")
     except AttributeError:
         pass
-    tree.write(tmp, encoding="utf-8", xml_declaration=True)
-    os.replace(tmp, XML_PATH)
+    try:
+        with open(tmp, "wb") as out:
+            tree.write(out, encoding="utf-8", xml_declaration=True)
+            out.flush()
+            os.fsync(out.fileno())
+        os.replace(tmp, XML_PATH)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
 
 
 def main():
@@ -55,9 +62,12 @@ def main():
         return 2
 
     # Remove any existing matching entry
+    paths = {rel_path, tile}
+    if "--remove-old-filemanager" in sys.argv and tile == "BananaFileManager.sh":
+        paths.update(("./FileManager.sh", "FileManager.sh"))
     for g in list(root.findall("game")):
         p = g.find("path")
-        if p is not None and p.text and p.text.strip() in (rel_path, tile):
+        if p is not None and p.text and p.text.strip() in paths:
             root.remove(g)
 
     if cmd == "add" and len(sys.argv) >= 5:
@@ -66,7 +76,10 @@ def main():
         os.makedirs(MEDIA, exist_ok=True)
         src_icon = os.path.join(ICONS, icon)
         if os.path.exists(src_icon):
-            shutil.copy2(src_icon, os.path.join(MEDIA, icon))
+            dst = os.path.join(MEDIA, icon)
+            with open(src_icon, "rb") as src, open(dst + ".tmp", "wb") as out:
+                shutil.copyfileobj(src, out)
+            os.replace(dst + ".tmp", dst)
         g = ET.SubElement(root, "game")
         ET.SubElement(g, "path").text = rel_path
         ET.SubElement(g, "name").text = name

@@ -1,0 +1,5 @@
+config BR2_PACKAGE_BANANA_SYNCTHING
+	bool "banana-syncthing"
+	depends on BR2_aarch64
+	help
+	  Offline ARM64 Syncthing server for the optional save sync launcher.

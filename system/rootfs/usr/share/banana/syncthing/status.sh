@@ -1,9 +1,6 @@
 #!/bin/sh
-PIDFILE=/data/syncthing/syncthing.pid
-IP=$(ip -4 addr show wlan0 2>/dev/null | awk '/inet / {print $2}' | cut -d/ -f1 | head -n1)
-if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
-  echo "Syncthing: RUNNING (PID $(cat "$PIDFILE"))"
-  [ -n "$IP" ] && echo "Web UI: http://$IP:8384"
-else
-  echo "Syncthing: STOPPED"
-fi
+pid=$(cat /data/syncthing/syncthing.pid 2>/dev/null) || exit 1
+case "$pid" in ''|*[!0-9]*) exit 1 ;; esac
+[ "$pid" -gt 1 ] && [ "$(readlink "/proc/$pid/exe")" = /usr/bin/syncthing ] || exit 1
+tr '\000' '\n' < "/proc/$pid/cmdline" | grep -Fxq -e '--home=/data/syncthing/config' || exit 1
+echo "$pid"

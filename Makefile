@@ -63,6 +63,7 @@ ui:
 	else echo "banana-fetch not built (libcurl's, libssh2's and OpenSSL's dev packages): Files' servers' tests are skipped"; fi
 
 test: ui
+	python3 ui/tests/cn-apps-test.py
 	ui/tests/run.sh
 	@sh store/apps/randomizer/tests/run.sh
 	@if [ -x ui/banana-bshare ]; then sh ui/tests/bshare-test.sh; fi

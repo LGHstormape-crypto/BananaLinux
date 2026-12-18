@@ -38,6 +38,9 @@ int main(int argc, char** argv)
 	}
 	// the Files manager's words come with the menu's parts (#404)
 	lang::load(argv[1], "zh-cn", lang::uiParts());
+	expect(lang::tr("Declined: nothing was saved."), "已拒绝：未保存任何文件。", "zh-cn: Bshare");
+	expect(lang::tr("Swap screens"), "交换上下屏", "zh-cn: DS buttons");
+	expect(lang::tr("85%, charging"), "85%，充电中", "zh-cn: battery");
 	expect(lang::tr("Mark"), "标记", "zh-cn: Files' Mark");
 	expect(lang::tr("Unmark"), "取消标记", "zh-cn: Files' Unmark");
 	expect(lang::tr("Actions"), "操作", "zh-cn: Files' Actions");

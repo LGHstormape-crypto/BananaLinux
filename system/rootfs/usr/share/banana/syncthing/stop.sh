@@ -1,14 +1,11 @@
 #!/bin/sh
-PIDFILE=/data/syncthing/syncthing.pid
-if [ -f "$PIDFILE" ]; then
-  PID=$(cat "$PIDFILE")
-  if kill -0 "$PID" 2>/dev/null; then
-    kill "$PID"
-    echo "Syncthing stopped (PID $PID)."
-  else
-    echo "Syncthing is not running."
-  fi
-  rm -f "$PIDFILE"
-else
-  killall syncthing 2>/dev/null && echo "Syncthing stopped." || echo "Syncthing is not running."
-fi
+set -e
+pid=$(sh /usr/share/banana/syncthing/status.sh) || exit 0
+kill "$pid"
+i=0
+while [ -e "/proc/$pid/exe" ]; do
+    i=$((i+1))
+    [ "$i" -lt 50 ] || exit 1
+    sleep 0.1
+done
+rm -f /data/syncthing/syncthing.pid

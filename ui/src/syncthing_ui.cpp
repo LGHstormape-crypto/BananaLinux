@@ -166,16 +166,8 @@ static std::string runCmd(const char *cmd) {
 
 static State queryState() {
     State st;
-    std::ifstream pf("/data/syncthing/syncthing.pid");
-    if (pf) {
-        std::getline(pf, st.pid);
-        if (!st.pid.empty()) {
-            std::string chk = "/proc/" + st.pid;
-            struct stat sb;
-            if (stat(chk.c_str(), &sb) == 0) st.running = true;
-            else st.pid.clear();
-        }
-    }
+    st.pid = runCmd("sh /usr/share/banana/syncthing/status.sh");
+    st.running = !st.pid.empty();
     st.ip = runCmd("ip -4 addr show wlan0 2>/dev/null | awk '/inet / {print $2}' | cut -d/ -f1 | head -n1");
     if (st.ip.empty()) st.ip = "未连接 Wi-Fi";
     return st;
@@ -224,9 +216,9 @@ static void renderUI(Canvas &cv, Font &font, const State &st) {
     // Helpful tip
     if (st.running) {
         font.draw(cv, "提示：添加同步目录 /data/saves 即可跨设备同步存档", 68, 286, 15, 0xC0CAF5);
-        font.draw(cv, "同步完成后可按 A 关闭服务以节省电量", 68, 312, 14, 0x787C99);
+        font.draw(cv, "首次使用请在网页设置管理密码，同步后按 A 关闭服务", 68, 312, 14, 0x787C99);
     } else {
-        font.draw(cv, "按 A 键立即在后台启动 Syncthing 同步服务", 68, 286, 16, 0xC0CAF5);
+        font.draw(cv, "请仅在可信局域网按 A 启动同步服务", 68, 286, 16, 0xC0CAF5);
         font.draw(cv, "配置与同步关系保存在 /data/syncthing，升级系统不丢失", 68, 312, 14, 0x787C99);
     }
 
@@ -356,10 +348,11 @@ int main(int argc, char **argv) {
                         if (ev.code == BTN_SOUTH || ev.code == KEY_ESC || ev.code == KEY_BACKSPACE) {
                             quit = true;
                         } else if (ev.code == BTN_EAST || ev.code == KEY_ENTER) {
-                            if (st.running) system("sh /data/syncthing/stop.sh >/dev/null 2>&1");
-                            else system("sh /data/syncthing/start.sh >/dev/null 2>&1");
+                            int result = system(st.running ? "sh /usr/share/banana/syncthing/stop.sh" :
+                                                        "sh /usr/share/banana/syncthing/start.sh");
                             usleep(300000);
                             st = queryState();
+                            if (result != 0) st.ip = "操作失败，请检查日志";
                             renderUI(cv, font, st);
                             blit(cv);
                         }

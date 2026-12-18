@@ -38,3 +38,8 @@ fi
 # nothing on screen (0.8.0 Beta: run-easy, so every PSP and Dreamcast game). A merge, a copy or a packaging step
 # that drops the bit is caught here, before the image and the update package are made from this tree.
 sh "$(dirname "$0")/../../../tools/check-launcher-exec.sh" "$T"
+
+# Both the optional UI and its offline payload must be present on a blank card.
+for program in cn-apps-ui syncthing syncthing-ui linksave linksave-ui network-ui; do
+    [ -x "$T/usr/bin/$program" ] || { echo "Missing /usr/bin/$program" >&2; exit 1; }
+done

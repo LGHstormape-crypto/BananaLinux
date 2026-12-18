@@ -259,7 +259,7 @@ namespace banana::lang
 
 	const std::vector<std::string>& uiParts()
 	{
-		static const std::vector<std::string> parts{ "menu", "settings", "systems", "files" };
+		static const std::vector<std::string> parts{ "menu", "settings", "systems", "files", "bshare" };
 		return parts;
 	}
 

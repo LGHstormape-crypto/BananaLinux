@@ -14,7 +14,7 @@ BANANA_UI_DEPENDENCIES = freetype libdrm alsa-lib zlib host-pkgconf libcurl open
 define BANANA_UI_BUILD_CMDS
 	# remove any host-built binaries copied by rsync without forcing a full -B recompile of target objects
 	# (objects live under obj/<compiler>/, so host and target objects never collide)
-	rm -f $(@D)/banana-ui $(@D)/banana-scrape $(@D)/banana-sync $(@D)/banana-bshare $(@D)/banana-fetch \
+	rm -f $(@D)/cn-apps-ui $(@D)/syncthing-ui $(@D)/network-ui $(@D)/linksave-ui $(@D)/banana-ui $(@D)/banana-scrape $(@D)/banana-sync $(@D)/banana-bshare $(@D)/banana-fetch \
 		$(@D)/banana-leaseshim.so $(@D)/libasound_module_pcm_banana_eq.so
 	# (CC too: banana-ui links rcheevos' rhash, C built with CC - the host's cc otherwise)
 	$(TARGET_MAKE_ENV) $(MAKE) -C $(@D) CXX="$(TARGET_CXX)" CC="$(TARGET_CC)" CFLAGS="$(TARGET_CFLAGS)" PKG_CONFIG="$(PKG_CONFIG_HOST_BINARY)" \

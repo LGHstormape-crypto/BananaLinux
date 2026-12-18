@@ -118,16 +118,11 @@ struct AppEntry {
     const char *id;
     const char *name;
     const char *desc;
-    const char *tile;
     const char *tag;
     bool checked;
     bool installed;
+    bool external = false;
 };
-
-static bool fileExists(const std::string &p) {
-    struct stat sb;
-    return stat(p.c_str(), &sb) == 0;
-}
 
 static std::string readFileTrim(const std::string &p) {
     std::ifstream f(p);
@@ -137,132 +132,37 @@ static std::string readFileTrim(const std::string &p) {
     return s;
 }
 
-static bool writeFileStr(const std::string &p, const std::string &content) {
-    std::ofstream f(p);
-    if (!f) return false;
-    f << content;
-    return f.good();
+static bool markRevDone() {
+    return system("/usr/libexec/banana/cn-app done") == 0;
 }
 
-static bool appendFileStr(const std::string &p, const std::string &content) {
-    std::ofstream f(p, std::ios::app);
-    if (!f) return false;
-    f << content;
-    return f.good();
-}
-
-// Compare dotted numeric versions (e.g. "2.3" vs "2.4"); returns >0 if a > b
-static int cmpVer(const std::string &a, const std::string &b) {
-    size_t i = 0, j = 0;
-    while (i < a.size() || j < b.size()) {
-        int va = 0, vb = 0;
-        while (i < a.size() && a[i] != '.') { if (a[i] >= '0' && a[i] <= '9') va = va * 10 + (a[i] - '0'); ++i; }
-        while (j < b.size() && b[j] != '.') { if (b[j] >= '0' && b[j] <= '9') vb = vb * 10 + (b[j] - '0'); ++j; }
-        if (va != vb) return va - vb;
-        if (i < a.size()) ++i;
-        if (j < b.size()) ++j;
+static bool loadState(std::vector<AppEntry> &apps) {
+    FILE *pipe = popen("/usr/libexec/banana/cn-app status", "r");
+    if (!pipe) return false;
+    char id[64], state[64];
+    while (fscanf(pipe, "%63s %63s", id, state) == 2) {
+        for (auto &a : apps) {
+            if (strcmp(a.id, id)) continue;
+            a.external = !strcmp(state, "external");
+            a.installed = a.checked = true;
+        }
     }
-    return 0;
+    return pclose(pipe) == 0;
 }
 
-static void markRevDone() {
-    std::string rev = readFileTrim("/etc/banana/cn-apps-rev");
-    if (rev.empty()) rev = readFileTrim("/etc/banana/version");
-    if (rev.empty()) rev = "0.8.0";
-    mkdir("/data/banana", 0755);
-    writeFileStr("/data/banana/.cn-apps-rev", rev + "\n");
-}
-
-static int applySelection(std::vector<AppEntry> &apps) {
-    mkdir("/data/store", 0755);
-    mkdir("/data/store/tiles", 0755);
-    mkdir("/data/store/apps", 0755);
-    int failed = 0;
+static std::string applySelection(std::vector<AppEntry> &apps) {
+    std::string failures;
     for (auto &a : apps) {
-        std::string tilePath = std::string("/data/store/tiles/") + a.tile;
-        if (!a.checked) {
-            unlink(tilePath.c_str());
-            system((std::string("/usr/libexec/banana/cn-gamelist-sync del ") + a.tile + " 2>/dev/null").c_str());
-            if (strcmp(a.id, "filemanager") == 0) {
-                system("pkill -f BananaFileManager.py 2>/dev/null; rm -f /run/banana/transfer.pid 2>/dev/null");
-                unlink("/data/store/tiles/FileManager.sh");
-                system("/usr/libexec/banana/cn-gamelist-sync del FileManager.sh 2>/dev/null");
-            } else if (strcmp(a.id, "syncthing") == 0) {
-                system("killall syncthing 2>/dev/null");
-            } else if (strcmp(a.id, "linksave") == 0) {
-                system("killall linksave 2>/dev/null");
-            } else if (strcmp(a.id, "onscripter") == 0) {
-                system("python3 -c 'import re,pathlib; p=pathlib.Path(\"/data/banana/systems.conf\"); p.exists() and p.write_text(re.sub(r\"\\n?\\[ons\\][\\s\\S]*?(?=\\n\\[|\\Z)\", \"\", p.read_text()))' 2>/dev/null");
-                system("python3 -c 'import re,pathlib; p=pathlib.Path(\"/data/banana/settings.conf\"); p.exists() and p.write_text(re.sub(r\"(?m)^core\\.ons\\s*=.*\\n?\", \"\", p.read_text()))' 2>/dev/null");
-                unlink("/data/retroarch/cores/onsyuri_libretro.so");
-                unlink("/data/retroarch/cores/onsyuri_libretro.info");
-            }
-            a.installed = false;
-            continue;
-        }
-        bool ok = true;
-        if (strcmp(a.id, "netboost") == 0) {
-            ok = writeFileStr(tilePath, "#!/bin/sh\nexec /usr/libexec/banana/run-netboost\n") &&
-                 chmod(tilePath.c_str(), 0755) == 0 &&
-                 system("/usr/libexec/banana/cn-gamelist-sync add NetBoost.sh '网络加速与代理' NetBoost.png '手柄录入局域网代理 IP/端口 + 镜像与 GitHub 测速' 2>/dev/null") == 0;
-            unlink("/data/roms/ports/网络加速.sh");
-            unlink("/data/roms/ports/网络加速-卸载.sh");
-        } else if (strcmp(a.id, "filemanager") == 0) {
-            // Store-aligned path: /data/store/apps/bananafilemanager/ + BananaFileManager.sh
-            // Anti-downgrade: skip overwriting files if Store already installed a newer VERSION
-            std::string curVer = readFileTrim("/data/store/apps/bananafilemanager/VERSION");
-            std::string bundledVer = "2.3";
-            if (curVer.empty() || cmpVer(bundledVer, curVer) >= 0) {
-                ok = system("mkdir -p /data/store/apps/bananafilemanager && cp -rf /usr/share/banana/filemanager/. /data/store/apps/bananafilemanager/") == 0 &&
-                     writeFileStr("/data/store/apps/bananafilemanager/VERSION", "2.3\n");
-            }
-            if (ok) {
-                ok = writeFileStr(tilePath, "#!/bin/sh\nexport BFM_DIR=/data/store/apps/bananafilemanager\nexec python3 /data/store/apps/bananafilemanager/menu.py\n") &&
-                     chmod(tilePath.c_str(), 0755) == 0 &&
-                     system("/usr/libexec/banana/cn-gamelist-sync add BananaFileManager.sh '无线文件传输' BananaFileManager.png '像素卡片界面 + 手机扫码上传 + 防休眠' 2>/dev/null") == 0;
-            }
-            unlink("/data/store/tiles/FileManager.sh");
-            system("/usr/libexec/banana/cn-gamelist-sync del FileManager.sh 2>/dev/null");
-            unlink("/data/roms/ports/BananaFileManager.sh");
-        } else if (strcmp(a.id, "syncthing") == 0) {
-            ok = writeFileStr(tilePath, "#!/bin/sh\nexec /usr/libexec/banana/run-syncthing\n") &&
-                 chmod(tilePath.c_str(), 0755) == 0 &&
-                 system("/usr/libexec/banana/cn-gamelist-sync add Syncthing.sh 'Syncthing 同步' Syncthing.png '跨设备同步 /data/saves 游戏存档' 2>/dev/null") == 0;
-            unlink("/data/roms/ports/Syncthing.sh");
-        } else if (strcmp(a.id, "linksave") == 0) {
-            ok = writeFileStr(tilePath, "#!/bin/sh\nexec /usr/libexec/banana/run-linksave\n") &&
-                 chmod(tilePath.c_str(), 0755) == 0 &&
-                 system("/usr/libexec/banana/cn-gamelist-sync add LinkSave.sh 'LinkSave 同步' LinkSave.png 'WebDAV 游戏内存档同步（与家庭服务器互斥）' 2>/dev/null") == 0;
-            unlink("/data/roms/ports/LinkSave.sh");
-        } else if (strcmp(a.id, "bezelswitch") == 0) {
-            ok = writeFileStr(tilePath, "#!/bin/sh\nexec /usr/libexec/banana/run-bezelswitch\n") &&
-                 chmod(tilePath.c_str(), 0755) == 0 &&
-                 system("/usr/libexec/banana/cn-gamelist-sync add BezelSwitch.sh 'GBA DS 遮罩' BezelSwitch.png '8 套 1024×768 GBA DS 边框遮罩实时切换' 2>/dev/null") == 0;
-        } else if (strcmp(a.id, "onscripter") == 0) {
-            ok = system("mkdir -p /data/retroarch/cores /data/roms/ons /data/banana && cp -f /usr/share/banana/ons/onsyuri_libretro.so /data/retroarch/cores/ && cp -f /usr/share/banana/ons/onsyuri_libretro.info /data/retroarch/cores/") == 0;
-            if (ok && system("grep -q '^\\[ons\\]' /data/banana/systems.conf 2>/dev/null") != 0) {
-                ok = appendFileStr("/data/banana/systems.conf",
-                    "\n[ons]\n"
-                    "name = ONScripter\n"
-                    "maker = Visual Novel\n"
-                    "folder = /data/roms/ons\n"
-                    "ext = txt dat nsa sar\n"
-                    "run = /usr/libexec/banana/run-retroarch onsyuri %ROM%\n");
-            }
-            if (ok && system("grep -q '^core\\.ons' /data/banana/settings.conf 2>/dev/null") != 0) {
-                ok = appendFileStr("/data/banana/settings.conf", "\ncore.ons = onsyuri\n");
-            }
-            unlink(tilePath.c_str());
-            unlink("/data/roms/ports/ONS安装.sh");
-            unlink("/data/roms/ports/ONS卸载.sh");
-            unlink("/data/roms/ports/ONScripter.sh");
-        }
-        if (ok) a.installed = true;
-        else ++failed;
+        if (a.external || (!a.checked && !a.installed)) continue;
+        // Only constant app IDs from the table below are passed to the helper.
+        std::string cmd = std::string("/usr/libexec/banana/cn-app ") +
+                          (a.checked ? "add " : "del ") + a.id;
+        if (system(cmd.c_str()) == 0) a.installed = a.checked;
+        else failures += std::string(" ") + a.id;
     }
-    if (failed == 0) markRevDone();
+    if (failures.empty() && !markRevDone()) failures = " 版本记录";
     sync();
-    return failed;
+    return failures;
 }
 
 static void renderUI(Canvas &cv, Font &font, const std::vector<AppEntry> &apps, int sel, const std::string &ver, const std::string &toast, bool toastErr, bool wizard, int remainSec) {
@@ -281,7 +181,7 @@ static void renderUI(Canvas &cv, Font &font, const std::vector<AppEntry> &apps, 
     cv.fillRoundRect(42, 34, 556, 52, 10, PANEL);
     cv.strokeRoundRect(42, 34, 556, 52, 10, 2, EDGE);
     font.draw(cv, "中国区内置应用管理", 60, 44, 22, GOLD);
-    font.draw(cv, "v" + ver + " · 离线秒装 / 兼容商店", 580, 50, 13, GRAY, 2);
+    font.draw(cv, "v" + ver + " · 离线安装 · 兼容商店", 580, 50, 13, GRAY, 2);
 
     int y = 96;
     for (int i = 0; i < (int)apps.size(); ++i, y += 46) {
@@ -300,7 +200,7 @@ static void renderUI(Canvas &cv, Font &font, const std::vector<AppEntry> &apps, 
         if (a.installed) {
             cv.fillRoundRect(496, y + 9, 88, 22, 6, 0x1F4D3A);
             cv.strokeRoundRect(496, y + 9, 88, 22, 6, 1, 0x4FD6BE);
-            font.draw(cv, "已安装", 540, y + 12, 12, GREEN, 1);
+            font.draw(cv, a.external ? "外部安装" : "已安装", 540, y + 12, 12, GREEN, 1);
         } else {
             cv.fillRoundRect(496, y + 9, 88, 22, 6, 0x262B3F);
             cv.strokeRoundRect(496, y + 9, 88, 22, 6, 1, EDGE);
@@ -313,10 +213,10 @@ static void renderUI(Canvas &cv, Font &font, const std::vector<AppEntry> &apps, 
         cv.strokeRoundRect(42, 374, 556, 26, 7, 1, toastErr ? 0xF7768E : 0x4FD6BE);
         font.draw(cv, toast, 320, 378, 13, toastErr ? 0xFF9EAB : GREEN2, 1);
     } else if (wizard) {
-        std::string hint = "首次向导：" + std::to_string(std::max(0, remainSec)) + "s 后自动跳过 · 后续可在「应用 → 中国区应用管理」重新打开";
+        std::string hint = "安装向导：" + std::to_string(std::max(0, remainSec)) + "s 后自动跳过 · 后续可在「应用 → 中国区应用管理」重新打开";
         font.draw(cv, hint, 320, 378, 12, GOLD, 1);
     } else {
-        font.draw(cv, "↑/↓ 选择应用 · 勾选自动清理旧 Ports 重复入口，保留个人存档与配置", 320, 378, 12, DIM, 1);
+        font.draw(cv, "↑/↓ 选择 · 勾选安装或更新，取消勾选卸载，保留存档", 320, 378, 12, DIM, 1);
     }
 
     cv.fillRoundRect(42, 406, 176, 44, 9, 0x2F3549);
@@ -324,7 +224,7 @@ static void renderUI(Canvas &cv, Font &font, const std::vector<AppEntry> &apps, 
     font.draw(cv, "[A] 勾选 / 取消", 130, 418, 15, GREEN, 1);
 
     cv.fillRoundRect(232, 406, 176, 44, 9, GOLD);
-    font.draw(cv, "[X/START] 应用安装", 320, 418, 15, INK, 1);
+    font.draw(cv, "[X/START] 应用更改", 320, 418, 15, INK, 1);
 
     cv.fillRoundRect(422, 406, 176, 44, 9, 0x2F3549);
     cv.strokeRoundRect(422, 406, 176, 44, 9, 2, BLUE);
@@ -384,30 +284,22 @@ int main(int argc, char **argv) {
     Font font;
     if (!font.load(fontPath)) return 1;
 
-    std::string board = readFileTrim("/etc/banana/board");
-    bool isPlus = (board.empty() || board == "rgds-plus");
-
+    bool isPlus = system("test \"$(/usr/libexec/banana/board)\" = rgds-plus") == 0;
     std::vector<AppEntry> apps = {
-        { "netboost",    "NetBoost 网络自检与代理",   "手柄录入局域网代理 IP/端口 + 镜像/GitHub 测速", "NetBoost.sh",          "推荐",     false, false },
-        { "filemanager", "BananaFileManager 扫码传文件", "像素卡片界面 + 手机扫码上传 + 防休眠（对齐商店）", "BananaFileManager.sh", "兼容商店", false, false },
-        { "syncthing",   "Syncthing 跨设备同步存档",  "原生像素开关，浏览器 IP:8384 同步 /data/saves",   "Syncthing.sh",         "",         false, false },
-        { "linksave",    "LinkSave WebDAV 存档同步",  "同步游戏内存档，与家庭服务器自动互斥防冲突",     "LinkSave.sh",          "",         false, false },
+        { "netboost",    "NetBoost 网络自检与代理",   "手柄录入局域网代理 IP/端口 + 镜像/GitHub 测速", "推荐",     false, false },
+        { "filemanager", "BananaFileManager 扫码传文件", "像素卡片界面 + 手机扫码上传 + 防休眠（对齐商店）", "兼容商店", false, false },
+        { "syncthing",   "Syncthing 跨设备同步存档",  "原生像素开关，浏览器 IP:8384 同步 /data/saves",   "",         false, false },
+        { "linksave",    "LinkSave WebDAV 存档同步",  "同步游戏内存档，与家庭服务器自动互斥防冲突",     "",         false, false },
     };
     if (isPlus) {
-        apps.push_back({ "bezelswitch", "BezelSwitch GBA DS 遮罩", "8 套 1024×768 边框遮罩与实时预览（RG DS Plus）", "BezelSwitch.sh", "Plus专享", false, false });
+        apps.push_back({ "bezelswitch", "BezelSwitch GBA DS 遮罩", "8 套 1024×768 边框遮罩与实时预览（RG DS Plus）", "Plus 专属", false, false });
     }
-    apps.push_back({ "onscripter", "ONScripter Yuri 视觉小说", "主界面新增 ONScripter 原生机种栏（放 /roms/ons）", "ONScripter.sh", "", false, false });
+    apps.push_back({ "onscripter", "ONScripter Yuri 视觉小说", "主界面新增 ONScripter 原生机种栏（放 /roms/ons）", "", false, false });
 
-    bool anyInstalled = false;
-    for (auto &a : apps) {
-        a.installed = fileExists(std::string("/data/store/tiles/") + a.tile);
-        if (strcmp(a.id, "filemanager") == 0 && fileExists("/data/store/tiles/FileManager.sh")) a.installed = true;
-        if (strcmp(a.id, "onscripter") == 0) a.installed = (system("grep -q '^\\[ons\\]' /data/banana/systems.conf 2>/dev/null") == 0);
-        a.checked = a.installed;
-        if (a.installed) anyInstalled = true;
-    }
+    if (!loadState(apps)) return 1;
+    bool anyInstalled = std::any_of(apps.begin(), apps.end(), [](const AppEntry &a) { return a.installed; });
     // Fresh install default: pre-check NetBoost & BananaFileManager
-    if (!anyInstalled) {
+    if (!anyInstalled && readFileTrim("/data/banana/.cn-apps-rev").empty()) {
         apps[0].checked = true;
         apps[1].checked = true;
     }
@@ -461,7 +353,7 @@ int main(int argc, char **argv) {
 
     int sel = 0;
     std::string toast;
-    bool toastErr = false;
+    bool toastErr = false, pendingFailure = false;
     bool dirty = true, quit = false;
     time_t lastInput = time(nullptr);
     int lastRemain = 60;
@@ -472,14 +364,15 @@ int main(int argc, char **argv) {
         if (wizard && remain != lastRemain) { lastRemain = remain; dirty = true; }
         if (dirty) { renderUI(cv, font, apps, sel, ver, toast, toastErr, wizard, remain); blit(cv); dirty = false; }
         // In boot wizard mode, auto-skip after 60s of no input so boot-guard never rolls back
-        if (wizard && remain <= 0) { markRevDone(); break; }
+        if (wizard && remain <= 0) { if (!pendingFailure) markRevDone(); break; }
 
         int n = poll(fds.data(), fds.size(), 500);
         if (n <= 0) continue;
         for (auto &pf : fds) {
+            if (quit) break;
             if (!(pf.revents & POLLIN)) continue;
             input_event ev;
-            while (read(pf.fd, &ev, sizeof(ev)) == sizeof(ev)) {
+            while (!quit && read(pf.fd, &ev, sizeof(ev)) == sizeof(ev)) {
                 if (ev.type != EV_KEY || ev.value != 1) continue;
                 lastInput = time(nullptr);
                 toast.clear();
@@ -491,25 +384,33 @@ int main(int argc, char **argv) {
                     sel = (sel + 1) % (int)apps.size();
                     dirty = true;
                 } else if (ev.code == BTN_EAST || ev.code == KEY_ENTER) {
-                    apps[sel].checked = !apps[sel].checked;
+                    if (apps[sel].external) toast = "此应用由商店或用户管理，已保留原有配置";
+                    else apps[sel].checked = !apps[sel].checked;
                     dirty = true;
                 } else if (ev.code == BTN_NORTH || ev.code == BTN_START || ev.code == KEY_X) {
                     toast = "正在应用安装与清理旧入口…";
                     toastErr = false;
                     renderUI(cv, font, apps, sel, ver, toast, toastErr, wizard, remain); blit(cv);
-                    int failed = applySelection(apps);
-                    if (failed == 0) {
-                        toast = "已完成！按 B 返回主菜单";
+                    std::string failed = applySelection(apps);
+                    pendingFailure = !failed.empty();
+                    lastInput = time(nullptr);
+                    if (!pendingFailure) {
+                        toast = wizard ? "已完成，正在返回主菜单" : "已完成！按 B 返回主菜单";
                         toastErr = false;
                         dirty = true;
-                        if (wizard) { usleep(900000); quit = true; }
+                        if (wizard) {
+                            renderUI(cv, font, apps, sel, ver, toast, false, wizard, remain);
+                            blit(cv);
+                            usleep(900000);
+                            quit = true;
+                        }
                     } else {
-                        toast = "部分安装失败（" + std::to_string(failed) + " 项），请检查存储卡后按 X 重试";
+                        toast = "失败" + failed + " · 按 X 重试";
                         toastErr = true;
                         dirty = true;
                     }
                 } else if (ev.code == BTN_SOUTH || ev.code == KEY_ESC || ev.code == KEY_BACKSPACE) {
-                    if (wizard) markRevDone();
+                    if (wizard && !pendingFailure) markRevDone();
                     quit = true;
                 }
             }

@@ -20,6 +20,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 import zipfile
 import zlib
 
@@ -30,7 +31,6 @@ LOG_PATH = "/data/home/bezel_switch.log"
 TARGET_DIR = "/data/store/apps/gbads/overlays"
 CFG_PATH = "/data/home/bezelswitch.json"
 VERSION_FILE = os.path.join(HERE, "VERSION")
-FILES_LIST = os.path.join(HERE, "files.txt")
 SCAN_DIR = "/data"
 PACKAGE_APP = "bezelswitch"
 
@@ -239,36 +239,6 @@ def scan_packages():
     found.sort(key=lambda d: ver_key(d["version"]), reverse=True)
     log("scan:", [(d["name"], d["version"]) for d in found])
     return found
-
-
-def self_clean():
-    """Remove files under the app dir that the current package does not ship."""
-    if not os.path.exists(FILES_LIST):
-        return
-    allowed = set()
-    with open(FILES_LIST, encoding="utf-8") as f:
-        for line in f:
-            line = line.strip()
-            if line and not line.startswith("#"):
-                allowed.add(os.path.normpath(line))
-    if not allowed:
-        return
-    base = os.path.normpath(HERE)
-    removed = 0
-    for root, _dirs, files in os.walk(base):
-        for fn in files:
-            full = os.path.normpath(os.path.join(root, fn))
-            rel = os.path.relpath(full, base)
-            if rel in allowed:
-                continue
-            try:
-                os.remove(full)
-                removed += 1
-                log("clean", rel)
-            except OSError as exc:
-                log("clean skip", rel, exc)
-    if removed:
-        log("self_clean removed", removed)
 
 
 def blend_rgba(canvas, x0, y0, img, iw, ih):
@@ -506,12 +476,13 @@ class App:
         src = os.path.join(BEVELS, "bevel_%d.png" % self.sel)
         if not os.path.exists(src):
             log("apply missing", src)
-            self.state = "success"
+            self.toast = "遮罩文件缺失，请检查系统安装包"
+            self.paint()
             return
         ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-        bak = os.path.join(TARGET_DIR, "backup_" + ts)
         try:
-            os.makedirs(bak, exist_ok=True)
+            os.makedirs(TARGET_DIR, exist_ok=True)
+            bak = tempfile.mkdtemp(prefix="backup_" + ts + "_", dir=TARGET_DIR)
             for name in ("top.png", "bottom.png"):
                 p = os.path.join(TARGET_DIR, name)
                 if os.path.exists(p):
@@ -696,80 +667,9 @@ class App:
             log("key", code)
 
 
-def ensure_gamelist():
-    """Idempotently register this app in the shelf gamelist (add or refresh)."""
-    import xml.etree.ElementTree as ET
-
-    path = "/data/store/tiles/gamelist.xml"
-    entry = "./GBAds\u906e\u7f69\u5207\u6362.sh"
-    legacy = ("./BezelSwitch.sh",)
-    old_tile = "/data/store/tiles/BezelSwitch.sh"
-    meta = [
-        ("name", "GBAds\u906e\u7f69\u5207\u6362"),
-        ("desc", "GBA 遮罩选择器。提供 8 套遮罩（哑光黑 / 珊瑚粉 / 金属蓝 / 象牙白 × 银标 / 无标），支持外框实时预览；写入前自动备份原有 top/bottom。"),
-        ("image", "./images/bezelswitch-cover.png"),
-        ("releasedate", "20261213T210000"),
-        ("developer", "\u6c50 / BananaOS \u7ba1\u7406\u5668"),
-        ("publisher", "\u6c50"),
-        ("genre", "Utility"),
-        ("players", "1"),
-    ]
-    if os.path.exists(old_tile):
-        try:
-            os.remove(old_tile)
-            log("legacy tile removed")
-        except Exception as exc:
-            log("legacy tile skip:", exc)
-    if not os.path.exists(path):
-        return
-    try:
-        tree = ET.parse(path)
-        root = tree.getroot()
-        changed = False
-        for g in list(root.findall("game")):
-            if (g.findtext("path") or "").strip() in legacy:
-                root.remove(g)
-                changed = True
-        mine = []
-        for g in list(root.findall("game")):
-            if (g.findtext("path") or "").strip() == entry:
-                mine.append(g)
-        while len(mine) > 1:
-            root.remove(mine.pop())
-            changed = True
-        if not mine:
-            g = ET.SubElement(root, "game")
-            e = ET.SubElement(g, "path")
-            e.text = entry
-            mine = [g]
-            changed = True
-            log("gamelist entry added")
-        else:
-            log("gamelist entry present")
-        for tag, text in meta:
-            for g in mine:
-                cur = g.findtext(tag)
-                if cur == text:
-                    continue
-                el = g.find(tag)
-                if el is None:
-                    el = ET.SubElement(g, tag)
-                el.text = text
-                changed = True
-        if changed:
-            bak = path + ".bak_bezelswitch"
-            if not os.path.exists(bak):
-                shutil.copy2(path, bak)
-            tree.write(path, encoding="utf-8", xml_declaration=True)
-            log("gamelist written")
-    except Exception as exc:
-        log("gamelist skip:", exc)
-
-
 def main():
     log("=== start v%s" % APP_VERSION)
-    ensure_gamelist()
-    self_clean()
+    # The built-in copy is read-only. CN Apps owns its launcher and shelf entry.
     a = Assets()
     win, surf, s, fmt = init_sdl()
     fonts = Fonts()

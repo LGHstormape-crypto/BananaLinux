@@ -128,6 +128,57 @@ class Card(unittest.TestCase):
         self.assertEqual(core.read_bytes(), b"core")
         self.assertEqual(settings.read_text(), "core.ons = onsyuri\n")
 
+    def test_bezel_relaunch(self):
+        from unittest.mock import MagicMock
+        self.main("add", "bezelswitch")
+        tile = self.tiles / "BezelSwitch.sh"
+        original = self.xml.read_bytes()
+        # Run real startup and apply twice, replacing just the display/input layer.
+        source = LIB.parents[1] / "share/banana/bezelswitch/app.py"
+        app = self.share / "bezelswitch/app.py"
+        app.parent.mkdir()
+        app.write_text(source.read_text().replace('"/data/', f'"{self.data}/'))
+        with patch("ctypes.CDLL"), patch.dict(os.environ):
+            g = runpy.run_path(str(app))["main"].__globals__
+        self.addCleanup(g["_logf"].close)
+        g.update(init_sdl=lambda: (None,) * 4, Assets=MagicMock(), Fonts=MagicMock(),
+                 BEVELS=str(source.parent / "bevels"))
+        real_app = g["App"]
+        for index in (0, 7):
+            instance = MagicMock(sel=index)
+            instance.run.side_effect = lambda: real_app.apply(instance)
+            g["App"] = MagicMock(return_value=instance)
+            g["main"]()
+            self.assertEqual(instance.state, "success")
+            self.assertTrue(os.access(tile, os.X_OK))
+            self.assertEqual(self.xml.read_bytes(), original)
+            for name in ("top.png", "bottom.png"):
+                self.assertEqual((Path(g["TARGET_DIR"]) / name).read_bytes(),
+                                 (Path(g["BEVELS"]) / f"bevel_{index}.png").read_bytes())
+
+    def test_bezel_repair(self):
+        lib = self.g["LIB"]
+        helper = lib / "cn-gamelist-sync"
+        helper.write_text(helper.read_text().replace("/usr/libexec/banana/", str(lib) + "/"))
+        (lib / "board").write_text("#!/bin/sh\necho rgds-plus\n")
+        (lib / "board").chmod(0o755)
+        (lib / "cn-app").write_text((LIB / "cn-app").read_text().replace('Path("/data")', f'Path("{self.data}")').replace('Path("/usr")', f'Path("{self.usr}")'))
+        (lib / "cn-app").chmod(0o755)
+        legacy = self.tiles / "GBAds遮罩切换.sh"
+        legacy.write_text("standalone")
+        tile = self.tiles / "BezelSwitch.sh"
+        self.xml.write_text("<gameList><game><path>./GBAds遮罩切换.sh</path><image>./images/bezelswitch-cover.png</image></game></gameList>")
+        boot = [helper, "add", "CNApps.sh", "manager", "CNApps.png"]
+        subprocess.run(boot, check=True)
+        self.assertFalse(tile.exists())
+        legacy.unlink()
+        subprocess.run(boot, check=True)
+        self.assertEqual(tile.read_bytes(), self.g["launcher"]("bezelswitch"))
+        self.assertNotIn(legacy.name, self.xml.read_text())
+        self.main("del", "bezelswitch")
+        subprocess.run(boot, check=True)
+        self.assertFalse(tile.exists())
+
     def test_board(self):
         board = self.conf / "board"
         model = self.conf / "model"

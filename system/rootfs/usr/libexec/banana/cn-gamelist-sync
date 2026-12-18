@@ -4,6 +4,7 @@ without touching any official Store entries."""
 import os
 import shutil
 import sys
+import subprocess
 import xml.etree.ElementTree as ET
 
 TILES = "/data/store/tiles"
@@ -51,6 +52,13 @@ def save_root(root):
             os.unlink(tmp)
 
 
+def stale_bezel(game):
+    # Standalone BezelSwitch used a different filename. Preserve real add-ons.
+    return (game.findtext("path") == "./GBAds遮罩切换.sh"
+            and game.findtext("image") == "./images/bezelswitch-cover.png"
+            and not os.path.lexists(os.path.join(TILES, "GBAds遮罩切换.sh")))
+
+
 def main():
     if len(sys.argv) < 3:
         return 1
@@ -67,7 +75,9 @@ def main():
         paths.update(("./FileManager.sh", "FileManager.sh"))
     for g in list(root.findall("game")):
         p = g.find("path")
-        if p is not None and p.text and p.text.strip() in paths:
+        if tile == "BezelSwitch.sh" and stale_bezel(g):
+            root.remove(g)
+        elif p is not None and p.text and p.text.strip() in paths:
             root.remove(g)
 
     if cmd == "add" and len(sys.argv) >= 5:
@@ -88,6 +98,11 @@ def main():
         ET.SubElement(g, "image").text = "./media/" + icon
 
     save_root(root)
+    # data-layout refreshes CNApps on boot. Only repair cards with evidence
+    # of the old self-deleting launcher. The nested add reloads the saved XML.
+    if (cmd == "add" and tile == "CNApps.sh" and any(map(stale_bezel, root.findall("game")))
+            and subprocess.check_output(["/usr/libexec/banana/board"]).strip() == b"rgds-plus"):
+        return subprocess.call(["/usr/libexec/banana/cn-app", "add", "bezelswitch"])
     return 0
 
 

@@ -15,6 +15,11 @@ check() {
 }
 # what post-build.sh writes into: it copies VERSION into etc/banana and writes os-release under usr/lib
 target() {
+    mkdir -p "$T/$1/usr/bin"
+    for program in cn-apps-ui syncthing syncthing-ui linksave linksave-ui network-ui; do
+        touch "$T/$1/usr/bin/$program"
+        chmod +x "$T/$1/usr/bin/$program"
+    done
     mkdir -p "$T/$1/etc/banana" "$T/$1/usr/lib" "$T/$1/etc/init.d"
 }
 
@@ -68,6 +73,11 @@ printf '#!/bin/sh\n. /usr/libexec/banana/helper\n' > "$R4/usr/libexec/banana/run
 chmod +x "$R4/usr/libexec/banana/run-y"
 out=$(sh buildroot/board/rgds/post-build.sh "$R4" rgds 2>&1); rc=$?
 check "$rc" "0" "a helper that is only sourced needs no bit"
+
+chmod -x "$R4/usr/bin/syncthing"
+out=$(sh buildroot/board/rgds/post-build.sh "$R4" rgds 2>&1); rc=$?
+check "$rc" "1" "an unusable Syncthing server fails the build"
+check "$(printf '%s' "$out" | grep -c '/usr/bin/syncthing$')" "1" "identifies the missing payload"
 
 echo "post-build-test: $passed passed, $failed failed"
 [ $failed = 0 ]

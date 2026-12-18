@@ -110,6 +110,7 @@ data || {
     echo "${DISK}p4 could not be mounted" > /run/banana/data-failed
 }
 /usr/libexec/banana/data-layout
+[ -x /usr/bin/cn-apps-ui ] && /usr/bin/cn-apps-ui --wizard </dev/null >/dev/null 2>&1 || true
 # a machine id of the card's own (#174): the image had none, so every handheld was the same machine to a program that
 # asks - BananaDS makes the DS's network address from it, and two handhelds in one game need two. Made once and kept on
 # the card; /etc/machine-id (the root is read-only) points at the copy in /run

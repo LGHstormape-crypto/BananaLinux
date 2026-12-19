@@ -388,12 +388,22 @@ def media_tile(app):
 
 
 def media_state(app):
+    # An unreadable Store entry must not prevent other apps loading.
+    try:
+        return media_owner(app)
+    except OSError:
+        return "external"
+
+
+def media_owner(app):
     name, _ = MEDIA[app]
     root = DATA / "store/apps" / app
+    if root.is_symlink() or (root.exists() and not root.is_dir()):
+        return "external"
     tile = read(TILES / (name + ".sh"))
     marker = read(CONF / (".cn-" + app))
     version = read(root / "VERSION")
-    if root.is_symlink() or (tile is not None and tile != media_tile(app)):
+    if tile is not None and tile != media_tile(app):
         return "external"
     if marker:
         if version is not None and version != marker:
@@ -402,6 +412,24 @@ def media_state(app):
     if tile is not None or version is not None or (root / "launch.sh").exists() or (root / "bin").exists():
         return "external"
     return None
+
+
+def payload_matches(src, dest):
+    # Compare bytes, not mtimes (exFAT rounds timestamps). A retry on a nearly
+    # full card should not need a second copy of an already installed player.
+    if dest.is_symlink():
+        return False
+    if src.is_dir():
+        return dest.is_dir() and all(payload_matches(p, dest / p.name) for p in src.iterdir())
+    if not dest.is_file() or src.stat().st_size != dest.stat().st_size:
+        return False
+    with src.open("rb") as a, dest.open("rb") as b:
+        while True:
+            block = a.read(131072)
+            if block != b.read(131072):
+                return False
+            if not block:
+                return True
 
 
 def copy_payload(src, dest):
@@ -424,7 +452,11 @@ def media(app, install):
     tile = name + ".sh"
     marker = CONF / (".cn-" + app)
     version = read(src / "VERSION")
-    if install and (not version or not (src / "launch.sh").is_file() or not (src / "bin" / app).is_file()):
+    required = ["launch.sh", "bin/" + app, "assets/icon-256.png"]
+    if app != "manganana":
+        required.append("lib/mpv/libmpv.so.2")
+    if install and (not version or not version.strip() or any(
+            not (src / path).is_file() or not (src / path).stat().st_size for path in required)):
         raise ValueError("incomplete " + name)
     # Swap only package-owned files. Never move data, config, cache or logs.
     # Stage whole trees so Bilinana's 4,000 emoji don't require 4,000 fsyncs.
@@ -432,6 +464,7 @@ def media(app, install):
     with tempfile.TemporaryDirectory(dir=root) as temp, transaction() as change:
         stage = Path(temp)
         undo = []
+        pending = []
         try:
             for entry in src.iterdir():
                 if entry.name in ("data", "cache", "config"):
@@ -441,9 +474,14 @@ def media(app, install):
                     raise ValueError("unmanaged file: " + str(dest))
                 new = stage / entry.name
                 if install:
+                    if state and payload_matches(entry, dest):
+                        continue
                     copy_payload(entry, new)
+                pending.append((dest, new))
+            # Leave the live installation intact until all copies succeeded.
+            for dest, new in pending:
                 if dest.exists():
-                    backup = stage / ("old-" + entry.name)
+                    backup = stage / ("old-" + dest.name)
                     dest.rename(backup)
                     undo.append((backup, dest))
                 if install:

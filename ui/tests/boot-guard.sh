@@ -247,5 +247,28 @@ wait_line "$OUT/hang/data/banana/logs/boot-progress.txt" "boot complete: the men
     bad "hang: the breadcrumbs don't say the menu is up once it is"
 kill "$HANG" 2>/dev/null; wait "$HANG" 2>/dev/null
 
+# A long CN install may outlive WAIT, but only the real menu confirms the slot.
+card wizard
+onb wizard
+echo 'b a 1' > "$F/boot/trial"
+touch "$F/run/banana/cn-wizard"
+WAIT=1 run_exec wizard wait b a & INSTALL=$!
+sleep 2
+[ "$(trial wizard)" = "b a 1" ] || bad "wizard: trial changed while installing"
+touch "$F/run/banana/boot-ok"
+wait "$INSTALL"
+[ ! -e "$F/boot/trial" ] && [ ! -e "$F/rebooted" ] || bad "wizard: menu didn't confirm slot"
+
+# Simulate the bounded grace period without waiting five minutes.
+card stuck
+onb stuck
+echo 'b a 1' > "$F/boot/trial"
+touch "$F/run/banana/cn-wizard"
+printf '#!/bin/sh\nexit 0\n' > "$F/bin/sleep"
+chmod +x "$F/bin/sleep"
+WAIT=1 run_exec stuck wait b a & STUCK=$!
+wait "$STUCK"
+[ -e "$F/rebooted" ] || bad "stuck wizard: rollback disabled"
+
 [ $fails = 0 ] && echo "boot-guard: all passed"
 exit $((fails > 0))

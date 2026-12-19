@@ -160,6 +160,7 @@ early)
 wait)
     new=$2; prev=$3
     i=0
+    wizard=0
     while [ $i -lt "$WAIT" ]; do
         if [ -e "$RUN/boot-ok" ]; then
             # (only this trial's: a switch of slots made since names another, and stays)
@@ -173,13 +174,20 @@ wait)
             fi
             exit 0
         fi
-        sleep 1; i=$((i + 1))
+        # The optional installer runs before banana-ui. Bound its extra time
+        # so a stalled wizard still rolls back and never confirms a trial.
+        if [ -e "$RUN/cn-wizard" ] && [ "$wizard" -lt 300 ]; then
+            wizard=$((wizard + 1))
+        else
+            i=$((i + 1))
+        fi
+        sleep 1
     done
     # the trial may have been cleared or replaced while this wait ran (a switch, another rollback): never
     # roll back a slot this wait was not started for, and look for the menu once more before giving up
     read -r now rest < "$TRIAL" 2>/dev/null || :
     [ "$now" = "$new" ] && [ ! -e "$RUN/boot-ok" ] || exit 0
-    rollback clean "no menu after $WAIT s" || :
+    rollback clean "no menu after $((WAIT + wizard)) s" || :
     ;;
 progress)
     mkdir -p "$LOGS" 2>/dev/null || exit 0

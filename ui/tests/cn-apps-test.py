@@ -284,6 +284,15 @@ class Card(unittest.TestCase):
         subprocess.run(boot, check=True)
         self.assertFalse(tile.exists())
 
+    def media_fixture(self, app):
+        src = self.share / "media" / app
+        for rel in ("bin/" + app, "launch.sh", "assets/icon-256.png", "lib/mpv/libmpv.so.2"):
+            path = src / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("client")
+        (src / "VERSION").write_text("1.0")
+        return src
+
     def test_media_install_and_remove(self):
         for app, (name, _) in self.g["MEDIA"].items():
             with self.subTest(app=app):
@@ -292,10 +301,7 @@ class Card(unittest.TestCase):
                     src.parent.mkdir(exist_ok=True)
                     src.symlink_to(Path(os.environ["MEDIA_FIXTURE"]) / app)
                 else:
-                    (src / "bin").mkdir(parents=True)
-                    (src / "bin" / app).write_text("client")
-                    (src / "launch.sh").write_text("launch")
-                    (src / "VERSION").write_text("1.0")
+                    self.media_fixture(app)
                 root = self.data / "store/apps" / app
                 tile = self.tiles / (name + ".sh")
                 self.main("add", app)
@@ -320,11 +326,8 @@ class Card(unittest.TestCase):
 
     def test_media_external_and_rollback(self):
         app = "qmunana"
-        src = self.share / "media" / app
-        (src / "bin").mkdir(parents=True)
+        src = self.media_fixture(app)
         (src / "bin" / app).write_text("old")
-        (src / "launch.sh").write_text("launch")
-        (src / "VERSION").write_text("1.0")
         self.main("add", app)
         root = self.data / "store/apps" / app
         (src / "bin" / app).write_text("new")
@@ -340,6 +343,43 @@ class Card(unittest.TestCase):
         self.main("del", app)
         self.assertEqual((root / "VERSION").read_text(), "3.0")
         self.assertTrue((self.tiles / "Qmunana.sh").exists())
+
+    def test_media_broken_card_entry(self):
+        path = self.data / "store/apps/bilinana"
+        path.parent.mkdir(parents=True)
+        path.write_text("unrelated file")
+        with patch("builtins.print") as output:
+            self.main("status")
+        output.assert_any_call("bilinana", "external")
+        self.main("del", "bilinana")
+        self.assertEqual(path.read_text(), "unrelated file")
+        self.media_fixture("qmunana")
+        self.main("add", "qmunana")
+
+    def test_media_space_and_retry(self):
+        for app in self.g["MEDIA"]:
+            src = self.media_fixture(app)
+            root = self.data / "store/apps" / app
+            with patch("shutil.copyfile", side_effect=OSError(28, "full")):
+                with self.assertRaises(OSError):
+                    self.main("add", app)
+            self.assertIsNone(self.g["media_state"](app))
+            self.main("add", app)
+            with patch("shutil.copyfile", side_effect=OSError(28, "full")):
+                self.main("add", app)  # unchanged installation needs no second copy
+                (src / "bin" / app).write_text("update")
+                with self.assertRaises(OSError):
+                    self.main("add", app)
+            self.assertEqual((root / "bin" / app).read_text(), "client")
+            self.main("add", app)
+            self.assertEqual((root / "bin" / app).read_text(), "update")
+
+    def test_media_missing_library(self):
+        src = self.media_fixture("bilinana")
+        (src / "lib/mpv/libmpv.so.2").unlink()
+        with self.assertRaises(ValueError):
+            self.main("add", "bilinana")
+        self.assertFalse((self.tiles / "Bilinana.sh").exists())
 
     def test_board(self):
         board = self.conf / "board"

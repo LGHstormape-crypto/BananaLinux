@@ -87,3 +87,10 @@
 - **原开发者**：**香香猛男** ｜ **实现与优化**：**Zhimiao**
 - **下载**：[bezelswitch-addon.zip](https://github.com/zjz1012/BananaLinux/releases/download/extras-v1/bezelswitch-addon.zip)（适用 RG DS Plus，需先在商店安装 GBA DS）
 - **怎么用**：解压后将 `store/` 合并复制到 TF 卡数据分区根目录（`/data/`），回到掌机 **应用（Apps）** 打开 `BezelSwitch` 即可一键预览并切换 8 套遮罩。
+
+---
+
+## 10. Minecraft RG DS Plus 独立启动（不装 PortMaster）
+- **适用**：RG DS Plus。原移植：[nettoiwa/minecraft-rg-ds-plus](https://github.com/nettoiwa/minecraft-rg-ds-plus)
+- **内容**：只含启动脚本和配置，不含 Minecraft 游戏本体，也不含 Java / Weston 运行库。
+- **怎么用**：游戏目录仍放在 `roms/ports/minecraftjava/`，运行库放到 `roms/ports/minecraftjava/runtime/`，再用本目录脚本覆盖启动文件。详见 [minecraft-rgds-standalone/README.md](minecraft-rgds-standalone/README.md)。

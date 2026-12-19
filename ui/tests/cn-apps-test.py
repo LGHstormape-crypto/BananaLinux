@@ -284,6 +284,63 @@ class Card(unittest.TestCase):
         subprocess.run(boot, check=True)
         self.assertFalse(tile.exists())
 
+    def test_media_install_and_remove(self):
+        for app, (name, _) in self.g["MEDIA"].items():
+            with self.subTest(app=app):
+                src = self.share / "media" / app
+                if os.getenv("MEDIA_FIXTURE"):
+                    src.parent.mkdir(exist_ok=True)
+                    src.symlink_to(Path(os.environ["MEDIA_FIXTURE"]) / app)
+                else:
+                    (src / "bin").mkdir(parents=True)
+                    (src / "bin" / app).write_text("client")
+                    (src / "launch.sh").write_text("launch")
+                    (src / "VERSION").write_text("1.0")
+                root = self.data / "store/apps" / app
+                tile = self.tiles / (name + ".sh")
+                self.main("add", app)
+                self.assertEqual(self.g["media_state"](app), "managed")
+                self.assertTrue(os.access(root / "bin" / app, os.X_OK))
+                self.assertTrue(os.access(root / "launch.sh", os.X_OK))
+                self.assertEqual((root / "VERSION").read_bytes(), (src / "VERSION").read_bytes())
+                self.assertIn(str(root / "launch.sh"), tile.read_text())
+                for folder in ("data", "config", "cache"):
+                    (root / folder).mkdir(exist_ok=True)
+                    (root / folder / "user").write_text("keep")
+                (root / "bin" / app).unlink()
+                self.main("add", app)
+                self.assertTrue((root / "bin" / app).is_file())
+                self.assertEqual(len(ET.parse(self.xml).findall("game")), 1)
+                self.main("del", app)
+                self.assertIsNone(self.g["media_state"](app))
+                self.assertFalse(tile.exists())
+                self.assertFalse((root / "bin").exists())
+                for folder in ("data", "config", "cache"):
+                    self.assertEqual((root / folder / "user").read_text(), "keep")
+
+    def test_media_external_and_rollback(self):
+        app = "qmunana"
+        src = self.share / "media" / app
+        (src / "bin").mkdir(parents=True)
+        (src / "bin" / app).write_text("old")
+        (src / "launch.sh").write_text("launch")
+        (src / "VERSION").write_text("1.0")
+        self.main("add", app)
+        root = self.data / "store/apps" / app
+        (src / "bin" / app).write_text("new")
+        (src / "VERSION").write_text("2.0")
+        self.xml.write_text("<gameList>")
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.main("add", app)
+        self.assertEqual((root / "bin" / app).read_text(), "old")
+        self.assertEqual(self.g["media_state"](app), "managed")
+        (root / "VERSION").write_text("3.0")
+        self.assertEqual(self.g["media_state"](app), "external")
+        self.main("add", app)
+        self.main("del", app)
+        self.assertEqual((root / "VERSION").read_text(), "3.0")
+        self.assertTrue((self.tiles / "Qmunana.sh").exists())
+
     def test_board(self):
         board = self.conf / "board"
         model = self.conf / "model"

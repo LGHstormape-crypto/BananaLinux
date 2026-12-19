@@ -183,7 +183,7 @@ static void renderUI(Canvas &cv, Font &font, const std::vector<AppEntry> &apps, 
     font.draw(cv, "中国区内置应用管理", 60, 44, 22, GOLD);
     font.draw(cv, "v" + ver + " · 离线安装 · 兼容商店", 580, 50, 13, GRAY, 2);
 
-    // Keep six full-height rows; scroll the seventh into view on Plus.
+    // Keep six full-height rows; scroll to keep the selection visible.
     if (apps.size() > 6) {
         font.draw(cv, std::to_string(sel + 1) + "/" + std::to_string(apps.size()), 328, 49, 14, GOLD, 1);
     }
@@ -306,6 +306,10 @@ int main(int argc, char **argv) {
     apps.push_back({ "onscripter", "ONScripter Yuri 视觉小说", "主界面新增 ONScripter 原生机种栏（放 /roms/ons）", "", false, false });
 
     apps.push_back({ "easyrpg", "EasyRPG 中文游戏选择器", "RPG Maker 2000 / 2003 · 游戏放入 /roms/easyrpg", "0.6.4", false, false });
+
+    apps.push_back({ "qmunana", "Qmunana QQ 音乐", "非官方双屏音乐客户端 · 需联网", "1.2.1", false, false });
+    apps.push_back({ "bilinana", "Bilinana 哔哩哔哩", "双屏视频客户端 · 需联网", "1.1.7", false, false });
+    apps.push_back({ "manganana", "Manganana 漫画", "双屏漫画阅读器 · 双页阅读与触控翻页", "1.0.2", false, false });
 
     if (!loadState(apps)) return 1;
     bool anyInstalled = std::any_of(apps.begin(), apps.end(), [](const AppEntry &a) { return a.installed; });

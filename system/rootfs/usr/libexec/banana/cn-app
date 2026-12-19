@@ -2,6 +2,7 @@
 """Manage only the launchers shipped by the CN wizard. Each app commits independently."""
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -375,7 +376,100 @@ def easyrpg(install, change):
     subprocess.run([LIB / "cn-gamelist-sync", *(args if install else ["del", "EasyRPG.sh"])], check=True)
 
 
+MEDIA = {
+    "qmunana": ("Qmunana", "QQ 音乐双屏客户端"),
+    "bilinana": ("Bilinana", "哔哩哔哩双屏客户端"),
+    "manganana": ("Manganana", "双屏漫画阅读器"),
+}
+
+
+def media_tile(app):
+    return f'#!/bin/sh\n# CN Apps: {app}\nexec sh "{DATA}/store/apps/{app}/launch.sh" "$@"\n'.encode()
+
+
+def media_state(app):
+    name, _ = MEDIA[app]
+    root = DATA / "store/apps" / app
+    tile = read(TILES / (name + ".sh"))
+    marker = read(CONF / (".cn-" + app))
+    version = read(root / "VERSION")
+    if root.is_symlink() or (tile is not None and tile != media_tile(app)):
+        return "external"
+    if marker:
+        if version is not None and version != marker:
+            return "external"
+        return "managed"
+    if tile is not None or version is not None or (root / "launch.sh").exists() or (root / "bin").exists():
+        return "external"
+    return None
+
+
+def copy_payload(src, dest):
+    # exFAT cannot reproduce the SquashFS directory modes and timestamps.
+    if src.is_dir():
+        dest.mkdir()
+        for child in src.iterdir():
+            copy_payload(child, dest / child.name)
+    else:
+        shutil.copyfile(src, dest)
+
+
+def media(app, install):
+    name, desc = MEDIA[app]
+    state = media_state(app)
+    if state == "external" or (not install and not state):
+        return
+    src = SHARE / "media" / app
+    root = DATA / "store/apps" / app
+    tile = name + ".sh"
+    marker = CONF / (".cn-" + app)
+    version = read(src / "VERSION")
+    if install and (not version or not (src / "launch.sh").is_file() or not (src / "bin" / app).is_file()):
+        raise ValueError("incomplete " + name)
+    # Swap only package-owned files. Never move data, config, cache or logs.
+    # Stage whole trees so Bilinana's 4,000 emoji don't require 4,000 fsyncs.
+    root.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=root) as temp, transaction() as change:
+        stage = Path(temp)
+        undo = []
+        try:
+            for entry in src.iterdir():
+                if entry.name in ("data", "cache", "config"):
+                    continue
+                dest = root / entry.name
+                if dest.is_symlink() or (not state and dest.exists()):
+                    raise ValueError("unmanaged file: " + str(dest))
+                new = stage / entry.name
+                if install:
+                    copy_payload(entry, new)
+                if dest.exists():
+                    backup = stage / ("old-" + entry.name)
+                    dest.rename(backup)
+                    undo.append((backup, dest))
+                if install:
+                    new.rename(dest)
+                    undo.append((dest, new))
+            if install:
+                for path in (root / "launch.sh", root / "bin" / app):
+                    if not os.access(path, os.X_OK):
+                        path.chmod(0o755)
+                    if not os.access(path, os.X_OK):
+                        raise PermissionError(path)
+            change(marker, version if install else None)
+            change(TILES / tile, media_tile(app) if install else None, 0o755)
+            args = ["add", tile, name, name + ".png", desc] if install else ["del", tile]
+            subprocess.run([LIB / "cn-gamelist-sync", *args], check=True)
+        except Exception:
+            for old, new in reversed(undo):
+                old.rename(new)
+            raise
+
+
 def status():
+    for app in MEDIA:
+        state = media_state(app)
+        if state:
+            print(app, state)
     state = easy_state()
     if state:
         print("easyrpg", state)
@@ -407,6 +501,8 @@ def main(action, app=None):
         return done()
     if action not in ("add", "del"):
         raise ValueError(action)
+    if app in MEDIA:
+        return media(app, action == "add")
     with transaction() as change:
         if app == "onscripter":
             ons(action == "add", change)

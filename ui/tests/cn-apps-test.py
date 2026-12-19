@@ -38,7 +38,7 @@ class Card(unittest.TestCase):
             for target in (lib / ("run-" + app), self.usr / "bin" / app):
                 target.touch()
                 target.chmod(0o755)
-        for name in ("menu.py", "start.sh", "stop.sh", "BananaFileManager.py"):
+        for name in ("VERSION", "launch.sh", "menu.py", "start.sh", "stop.sh", "BananaFileManager.py"):
             (self.share / "filemanager" / name).write_text("bundled")
         for ext in ("so", "info"):
             (self.share / "ons" / ("onsyuri_libretro." + ext)).write_text("core")
@@ -181,6 +181,20 @@ class Card(unittest.TestCase):
         (bfm / "menu.py").write_text("newer")
         self.main("add", "filemanager")
         self.assertEqual((bfm / "menu.py").read_text(), "newer")
+
+    def test_bfm_dual_screen_upgrade(self):
+        bfm = self.g["BFM"]
+        tile = self.tiles / "BananaFileManager.sh"
+        tile.write_bytes(self.g["old_file_tile"]())
+        (bfm / "cert").mkdir(parents=True)
+        (bfm / "cert/cert.pem").write_text("private")
+        (bfm / "VERSION").write_text("2.3")
+        (bfm / "menu.py").write_text("single")
+        self.main("add", "filemanager")
+        self.assertEqual((bfm / "menu.py").read_text(), "bundled")
+        self.assertIn("launch.sh", tile.read_text())
+        self.assertTrue((bfm / "launch.sh").is_file())
+        self.assertEqual((bfm / "cert/cert.pem").read_text(), "private")
 
     def test_missing_payload(self):
         old = self.tiles / "FileManager.sh"

@@ -91,10 +91,18 @@ def transaction():
                 backup.unlink(missing_ok=True)
 
 
+def old_file_tile():
+    return f"#!/bin/sh\nexport BFM_DIR={BFM}\nexec python3 {BFM}/menu.py\n".encode()
+
+
 def launcher(app):
     if app == "filemanager":
-        return f"#!/bin/sh\nexport BFM_DIR={BFM}\nexec python3 {BFM}/menu.py\n".encode()
+        return f"#!/bin/sh\nexec sh {BFM}/launch.sh\n".encode()
     return f"#!/bin/sh\nexec {LIB}/run-{app}\n".encode()
+
+
+def managed_tile(app, script):
+    return script == launcher(app) or (app == "filemanager" and script == old_file_tile())
 
 
 def filemanager(change):
@@ -103,9 +111,9 @@ def filemanager(change):
                     or tuple(map(int, version.split(b"."))) > (2, 3)):
         if not (BFM / "menu.py").is_file():
             raise ValueError("incomplete Store installation")
-        return
+        return launcher("filemanager") if (BFM / "launch.sh").is_file() else old_file_tile()
     src = SHARE / "filemanager"
-    for name in ("menu.py", "BananaFileManager.py", "start.sh", "stop.sh"):
+    for name in ("VERSION", "launch.sh", "menu.py", "BananaFileManager.py", "start.sh", "stop.sh"):
         if not (src / name).is_file():
             raise FileNotFoundError(name)
     for path in src.rglob("*"):
@@ -114,7 +122,7 @@ def filemanager(change):
             if path.parent.name == "cert" and dst.exists():
                 continue
             change(dst, path.read_bytes(), 0o755 if path.suffix == ".sh" else 0o644)
-    change(BFM / "VERSION", b"2.3\n")
+    return launcher("filemanager")
 
 
 def stop_owned(app):
@@ -156,7 +164,7 @@ def tile(app, install, change):
     path = TILES / (name + ".sh")
     script = launcher(app)
     old = read(path)
-    if old is not None and old != script:
+    if old is not None and not managed_tile(app, old):
         if install:
             return  # Keep a Store/custom launcher intact.
         raise ValueError("external launcher")
@@ -167,7 +175,7 @@ def tile(app, install, change):
     args = ["del", path.name]
     if install:
         if app == "filemanager":
-            filemanager(change)
+            script = filemanager(change)
         elif not os.access(LIB / ("run-" + app), os.X_OK):
             raise FileNotFoundError(app)
         if app in ("syncthing", "linksave") and not os.access(USR / "bin" / app, os.X_OK):
@@ -183,7 +191,7 @@ def tile(app, install, change):
         # Remove only known wrappers. Leave similarly named user scripts alone.
         ports = DATA / "roms/ports"
         port = ports / ("网络加速.sh" if app == "netboost" else path.name)
-        if read(port) == script:
+        if managed_tile(app, read(port)):
             change(port, None)
     # Last fallible operation: cn-gamelist-sync publishes XML by atomic rename.
     subprocess.run([LIB / "cn-gamelist-sync", *args], check=True)
@@ -374,7 +382,7 @@ def status():
     for app, (name, _, _) in APPS.items():
         script = read(TILES / (name + ".sh"))
         if script is not None:
-            print(app, "managed" if script == launcher(app) else "external")
+            print(app, "managed" if managed_tile(app, script) else "external")
         elif app == "filemanager" and read(TILES / "FileManager.sh") == LEGACY_FILE:
             print(app, "managed")
     section = SECTION.search((read(CONF / "systems.conf") or b"").decode())

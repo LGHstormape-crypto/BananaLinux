@@ -1,0 +1,62 @@
+name: China Edition store sync
+on:
+  schedule:
+    - cron: '17 20 * * *'
+  workflow_dispatch:
+    inputs:
+      preview:
+        description: 'Preview only'
+        type: boolean
+        default: true
+permissions:
+  contents: write
+  pull-requests: write
+concurrency:
+  group: china-store-sync
+  cancel-in-progress: false
+jobs:
+  sync:
+    if: github.repository == 'zjz1012/BananaLinux' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tools/cn-store
+            store
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: china-edition
+          path: cn
+          sparse-checkout: store
+          persist-credentials: false
+      - name: Validate and compare
+        run: |
+          python3 tools/cn-store/test_sync.py
+          python3 tools/cn-store/sync.py cn --apply | tee report.txt
+          sed 's/^/    /' report.txt >> "$GITHUB_STEP_SUMMARY"
+          git -C cn add -- store/catalog.json store/apps
+          if [ -f cn/store/.cn-upstream ]; then git -C cn add -- store/.cn-upstream; fi
+          git -C cn diff --cached --check
+      - name: Propose changes for review
+        if: github.event_name == 'schedule' || !inputs.preview
+        working-directory: cn
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --cached --quiet; then exit 0; fi
+          branch=automation/cn-store-sync-$GITHUB_RUN_ID
+          if [ -n "$(gh pr list --base china-edition --author 'github-actions[bot]' --json headRefName --jq '.[].headRefName | select(startswith("automation/cn-store-sync-"))')" ]; then
+            echo '已有待审核 PR，合并或关闭后下次检查会继续。' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh auth setup-git
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'store: sync upstream catalog and images for China Edition'
+          git push origin "HEAD:refs/heads/$branch"
+          echo "https://github.com/$GITHUB_REPOSITORY/compare/china-edition...$branch?expand=1" >> "$GITHUB_STEP_SUMMARY"
+          sed 's/^/    /' ../report.txt > ../body.md
+          gh pr create --base china-edition --head "$branch" --title '国区商店同步上游目录与配图' --body-file ../body.md

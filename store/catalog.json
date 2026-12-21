@@ -934,6 +934,79 @@
           "image": "images/icon-256.png"
         }
       }
+    },
+    {
+      "id": "pocketmz",
+      "name": "PocketMZ",
+      "tile": "PocketMZ",
+      "kind": "app",
+      "developer": "LGHstormape-crypto",
+      "genre": "Tool",
+      "players": "1",
+      "releasedate": "20261221T000000",
+      "accent": "#F5B942",
+      "summary": "RPG Maker MV/MZ runtime and dual-screen launcher for RG DS Plus with touch controls, cover scraping and save backups.",
+      "description": "Runs RPG Maker MV and MZ games natively on BananaOS on the RG DS Plus using both screens: the game plays on top, with a touch trackpad, in-game menu and cheat/speed controls on the bottom. Includes a dual-screen SDL2 launcher with favorites, play-time tracking, status tags, DLsite RJ/VJ/BJ cover and screenshot scraping, multi-image preview carousel, atomic save protection and multi-volume backup snapshots. Games stay in roms/rpgmaker on either card and saves stay in savestates/rpgmz; settings, game overrides, play time and scraped covers are kept across updates.",
+      "icon": "apps/pocketmz/icon.png",
+      "screenshots": [
+        "apps/pocketmz/screen-launcher.png",
+        "apps/pocketmz/screen-game.png"
+      ],
+      "devices": [
+        "rgds-plus"
+      ],
+      "requires": {
+        "bananaos": "0.6.0"
+      },
+      "release": {
+        "github": "LGHstormape-crypto/PocketMZ",
+        "tag_prefix": "v",
+        "asset": "PocketMZ-BananaOS-DS-v{version}.zip"
+      },
+      "package": {
+        "root": ".",
+        "dest": "/storage/.config/rocknixds/pocketmz",
+        "check": "PocketMZ/VERSION",
+        "keep": [
+          "PocketMZ/data/settings.json",
+          "PocketMZ/data/games",
+          "PocketMZ/data/launcher/library"
+        ],
+        "executable": [
+          "PocketMZ.sh",
+          "PocketMZ/data/pocketmz-audio-quirk.sh",
+          "PocketMZ/data/pocketmz-betascan.sh",
+          "PocketMZ/data/pocketmz-bundle.sh",
+          "PocketMZ/data/pocketmz-chroot.sh",
+          "PocketMZ/data/pocketmz-env.sh",
+          "PocketMZ/data/pocketmz-install.sh",
+          "PocketMZ/data/pocketmz-licenses.sh",
+          "PocketMZ/data/pocketmz-maint.sh",
+          "PocketMZ/data/pocketmz-menu.sh",
+          "PocketMZ/data/pocketmz-mkgame.sh",
+          "PocketMZ/data/pocketmz-pack.sh",
+          "PocketMZ/data/pocketmz-run.sh",
+          "PocketMZ/data/pocketmz-sysinfo.sh",
+          "PocketMZ/data/pocketmz-uninstall.sh",
+          "PocketMZ/data/beta/beta-mount.sh",
+          "PocketMZ/data/beta/beta-version.sh",
+          "PocketMZ/data/beta/pmz-quirks.sh",
+          "PocketMZ/data/beta/run-pmzrun.sh",
+          "PocketMZ/data/ports/PocketMZ.sh"
+        ],
+        "version_file": "PocketMZ/VERSION",
+        "version_match": "([0-9]+(?:[.][0-9]+)*)"
+      },
+      "menu": {
+        "system": "pocketmz",
+        "folder": "/storage/.config/rocknixds/apps/pocketmz",
+        "entry": "PocketMZ.sh",
+        "launch": "PocketMZ.sh",
+        "ports": false,
+        "media": {
+          "image": "PocketMZ/data/icon-256.png"
+        }
+      }
     }
   ]
 }

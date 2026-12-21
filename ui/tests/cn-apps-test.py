@@ -30,7 +30,7 @@ class Card(unittest.TestCase):
         g = self.main.__globals__
         self.g = g
         g.update(DATA=self.data, USR=self.usr, LIB=lib, SHARE=self.share, CONF=self.conf,
-                 TILES=self.tiles, BFM=self.data / "store/apps/bananafilemanager")
+                 TILES=self.tiles, CFM=self.data / "store/apps/cananafilemanager")
         helper = lib / "cn-gamelist-sync"
         helper.write_text((LIB / helper.name).read_text().replace('"/data/', f'"{self.data}/').replace('"/usr/share/', f'"{self.usr}/share/'))
         helper.chmod(0o755)
@@ -38,7 +38,7 @@ class Card(unittest.TestCase):
             for target in (lib / ("run-" + app), self.usr / "bin" / app):
                 target.touch()
                 target.chmod(0o755)
-        for name in ("VERSION", "launch.sh", "menu.py", "start.sh", "stop.sh", "BananaFileManager.py"):
+        for name in ("VERSION", "launch.sh", "menu.py", "start.sh", "stop.sh", "CananaFileManager.py"):
             (self.share / "filemanager" / name).write_text("bundled")
         for ext in ("so", "info"):
             (self.share / "ons" / ("onsyuri_libretro." + ext)).write_text("core")
@@ -175,26 +175,26 @@ class Card(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.main("del", "syncthing")
         self.assertEqual(path.read_text(), "custom")
-        bfm = self.g["BFM"]
-        bfm.mkdir(parents=True)
-        (bfm / "VERSION").write_text("2.10")
-        (bfm / "menu.py").write_text("newer")
+        cfm = self.g["CFM"]
+        cfm.mkdir(parents=True)
+        (cfm / "VERSION").write_text("1.1.0")
+        (cfm / "menu.py").write_text("newer")
         self.main("add", "filemanager")
-        self.assertEqual((bfm / "menu.py").read_text(), "newer")
+        self.assertEqual((cfm / "menu.py").read_text(), "newer")
 
-    def test_bfm_dual_screen_upgrade(self):
-        bfm = self.g["BFM"]
-        tile = self.tiles / "BananaFileManager.sh"
+    def test_cfm_dual_screen_upgrade(self):
+        cfm = self.g["CFM"]
+        tile = self.tiles / "CananaFileManager.sh"
         tile.write_bytes(self.g["old_file_tile"]())
-        (bfm / "cert").mkdir(parents=True)
-        (bfm / "cert/cert.pem").write_text("private")
-        (bfm / "VERSION").write_text("2.3")
-        (bfm / "menu.py").write_text("single")
+        (cfm / "cert").mkdir(parents=True)
+        (cfm / "cert/cert.pem").write_text("private")
+        (cfm / "VERSION").write_text("1.0.10")
+        (cfm / "menu.py").write_text("single")
         self.main("add", "filemanager")
-        self.assertEqual((bfm / "menu.py").read_text(), "bundled")
+        self.assertEqual((cfm / "menu.py").read_text(), "bundled")
         self.assertIn("launch.sh", tile.read_text())
-        self.assertTrue((bfm / "launch.sh").is_file())
-        self.assertEqual((bfm / "cert/cert.pem").read_text(), "private")
+        self.assertTrue((cfm / "launch.sh").is_file())
+        self.assertEqual((cfm / "cert/cert.pem").read_text(), "private")
 
     def test_missing_payload(self):
         old = self.tiles / "FileManager.sh"
@@ -215,12 +215,12 @@ class Card(unittest.TestCase):
         with self.assertRaises(subprocess.CalledProcessError):
             self.main("add", "filemanager")
         self.assertEqual(old.read_bytes(), self.g["LEGACY_FILE"])
-        self.assertFalse((self.tiles / "BananaFileManager.sh").exists())
-        self.assertFalse((self.g["BFM"] / "VERSION").exists())
+        self.assertFalse((self.tiles / "CananaFileManager.sh").exists())
+        self.assertFalse((self.g["CFM"] / "VERSION").exists())
         self.xml.write_text("<gameList><game><path>./FileManager.sh</path></game></gameList>")
         self.main("add", "filemanager")
         self.assertFalse(old.exists())
-        self.assertEqual([p.text for p in ET.parse(self.xml).findall("game/path")], ["./BananaFileManager.sh"])
+        self.assertEqual([p.text for p in ET.parse(self.xml).findall("game/path")], ["./CananaFileManager.sh"])
 
     def test_preserve_user_core(self):
         core = self.data / "retroarch/cores/onsyuri_libretro.so"

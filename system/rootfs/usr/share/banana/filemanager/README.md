@@ -1,62 +1,65 @@
-# BananaFileManager
+# CananaFileManager（CFM 纯中文独立版）
 
-The card, in a browser. The handheld serves; any phone, tablet or computer on the
-same Wi-Fi opens `http://<the handheld's address>:8080/` and browses, downloads,
-uploads, renames, deletes, downloads a folder as a ZIP.
+掌机上的文件，在浏览器里用。掌机自己当服务端，同一 Wi-Fi 下的手机、平板或电脑打开
+`http://<掌机地址>:8081/` 就能浏览、下载、上传、重命名、删除，还能把文件夹打成 ZIP 下载。
 
-Nothing is installed on the other side, and there is no login by default: it is a
-browser, not an app store download. The address is in Settings › Network.
+另一头不用装任何东西，默认也没有登录——打开浏览器就行，不是又一个应用商店。
+地址可以在设置 › 网络里看到。
 
-## Which of the three ways to move files is this one?
+## 三种传文件的方式，这是哪一种？
 
-BananaOS already has two, and they point the other way:
+BananaOS 本来就有两种，方向正好相反：
 
-| | Who starts it | What the other side needs |
+| | 谁发起 | 另一头需要什么 |
 |---|---|---|
-| File sharing (Settings › Network) | the handheld shares the card over SMB3 | a computer that mounts `\\<address>\banana` |
-| Files › Add a server, Bshare | the handheld reaches out | an SMB/SFTP/FTP box, or LocalSend |
-| **BananaFileManager** | **the handheld serves a page** | **only a browser — phones included** |
+| 文件共享（设置 › 网络） | 掌机通过 SMB3 共享存储卡 | 电脑挂载 `\\<地址>\banana` |
+| 文件 › 添加服务器、Bshare | 掌机主动连出去 | SMB/SFTP/FTP 服务器，或 LocalSend |
+| **CananaFileManager** | **掌机提供一个网页** | **只要浏览器，手机也行** |
 
-So this is the one for "someone hands me a phone and I need to put a ROM on the
-card": no SMB client, no share password, no app on the phone, nothing to install
-on the handheld every time. Uploads go up in 4 MB chunks and keep the offsets, so
-closing the page on a 3 GB file and opening it again offers to carry on.
+所以「别人递来一台手机，我要把 ROM 放进卡里」用这个最省事：手机不用装 SMB 客户端、
+不用共享密码，掌机也不用每次装东西。上传按 4 MB 分片并记录断点，3 GB 的文件关掉页面
+再打开，也会接着传。
 
-## Start and stop
+## 启动与停止
 
-The Store's tile opens BananaFileManager's on-screen menu: service state, every
-address and a QR code to scan. **A** starts or stops the browser server, **Y**
-toggles the sleep guard, **B** exits; 30 s with no input exits back to the menu
-too. From a shell:
+Store 磁贴打开 CananaFileManager 的掌机菜单：服务状态、全部地址和可扫码直达的二维码。
+**A** 启动 / 停止网页服务，**Y** 开关防休眠（开启时弹窗提醒，10 分钟无操作或传输自动关，
+与网页版一致），**B** 退出。双屏掌机的下屏是触摸 HUD：空闲显示时钟，浏览器传输时实时
+显示文件名、百分比、速度、剩余时间，可触摸暂停 / 从断点继续 / 取消（取消点两下确认）。
+命令行也可以：
 
 ```sh
-sh launch.sh              # the on-device menu (starts/stops the server from it)
-sh start.sh               # start the server only
-sh stop.sh                # stop it
+sh launch.sh              # 启动掌机菜单（在菜单里启停服务）
+sh start.sh               # 只启动服务
+sh stop.sh                # 停止服务
 ```
 
-It serves two roots, the same ones the card always has: card 1 (`/data`) and card
-2 (`/run/sd2`, when one is inserted).
+它提供两个存储根，跟卡本身的一致：卡1（`/data`）和 卡2（`/run/sd2`，插卡才显示）。
 
-## Ports
+## 端口
 
-- `8080` plain HTTP: the one to use. No certificate warning, and 30–40% faster
-  than TLS on this CPU.
-- `8443` HTTPS: on when a certificate is in `data/cert/cert.pem` and `key.pem`,
-  which the first start makes with `openssl` if the image carries it. Put your own
-  pair there and restart to use it instead; the browser warns once about the
-  self-signing (Advanced › Proceed).
+- `8081` 明文 HTTP：推荐用这个，没有证书提示，在这颗 CPU 上比 TLS 快 30–40%。
+- `8444` HTTPS：`data/cert/cert.pem` 和 `key.pem` 存在时开启。首次启动若镜像带 `openssl`
+  会自动生成；也可以用包内自带的 `cert/` 证书，启动时复制到 `data/cert/`，所以没有
+  openssl 的机器也能用 HTTPS。想换成自己的证书，把一对文件放进 `data/cert/` 再重启即可；
+  浏览器会提示自签证书不安全，点「高级 › 继续访问」。
 
-## What an update keeps
+## 更新会保留什么
 
-`data/` holds the certificate, the log and the pid file, and an update leaves it
-alone. Files you move into the card are untouched by anything here.
+`data/` 里放着证书、日志和 pid 文件，更新不会动它。你存进卡里的文件，这个程序也不会动。
 
-## No password
+## 没有密码
 
-There is no login unless you set `USER` and `PASSWORD` at the top of
-`BananaFileManager.py` and restart. Use it on your own network only: this is a page
-that writes to the card, and it has no idea who is asking.
+除非在 `CananaFileManager.py` 顶部的 `USER` 和 `PASSWORD` 里设了账号密码并重启，否则
+没有登录页。它只适合在自己家的网络里用：这是一个能往卡里写文件的页面，它并不认识谁在访问。
 
-MIT. The Chinese edition and the standalone installer are in
-[the project's repository](https://github.com/acggxx/BananaFileManager).
+## 版本说明
+
+CananaFileManager 是纯中文独立版本：界面、文档、说明都只有中文，图标文字为 CFM，
+版本号从 1.0.0 起算（当前 1.0.10，基于主线 2.6），1.0.1 起带「🛒 商店管理」，1.0.6 起带「🎨 主题管理」，1.0.7 起默认主题 Banana Dusk 随应用预置且不可删除，1.0.8 起主题下载按队列串行、本地主题带预览图、本地/在线标签页切换，1.0.9 起大主题 HTTP/1.1+IPv4 断点续传、全站页头统一按主题管理页排版、本地主题库改为与在线一致的卡片排版，1.0.10 起主题下载读取索引 mirrors 备用源（GitHub Releases）并自动切换续传。
+在线商店目录来自 BananaLinux 仓库 `zjz1012/BananaLinux` 的 `china-edition` 分支
+（<https://github.com/zjz1012/BananaLinux/tree/china-edition>）。
+完整功能说明见
+[CananaFileManager/README.md](CananaFileManager/README.md) 与根目录 [README.md](README.md)。
+
+MIT，见 [LICENSE](LICENSE)。

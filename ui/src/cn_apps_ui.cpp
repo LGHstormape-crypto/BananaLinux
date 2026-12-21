@@ -296,7 +296,7 @@ int main(int argc, char **argv) {
     bool isPlus = system("test \"$(/usr/libexec/banana/board)\" = rgds-plus") == 0;
     std::vector<AppEntry> apps = {
         { "netboost",    "NetBoost 网络自检与代理",   "手柄录入局域网代理 IP/端口 + 镜像/GitHub 测速", "推荐",     false, false },
-        { "filemanager", "BananaFileManager 扫码传文件", "像素卡片界面 + 手机扫码上传 + 防休眠（对齐商店）", "兼容商店", false, false },
+        { "filemanager", "CananaFileManager 无线传文件", "中文文件传输 + 封面管理 + 商店管理 + 防休眠（对齐商店）", "兼容商店", false, false },
         { "syncthing",   "Syncthing 跨设备同步存档",  "原生像素开关，浏览器 IP:8384 同步 /data/saves",   "",         false, false },
         { "linksave",    "LinkSave WebDAV 存档同步",  "同步游戏内存档，与家庭服务器自动互斥防冲突",     "",         false, false },
     };

@@ -1,47 +1,50 @@
 #!/usr/bin/env python3
-"""BananaFileManager 掌机交互菜单（SDL2/KMSDRM）。
+"""CananaFileManager 掌机交互菜单（SDL2/KMSDRM）。
 
 由 Ports/商店入口调用，此时 banana-ui 已让出 DRM master。
-单屏掌机：640×480 逻辑画布，显示状态、IP 与二维码；A 开/关服务，Y 开/关防休眠，
-B 退出，30 秒无操作自动退出。
+单屏掌机：640×480 逻辑画布，显示状态、IP 与二维码；每次打开自动开启服务（没在跑
+就先拉起），A 仍可手动开/关服务，Y 开/关防休眠，B 退出；不再自动退出。
 RG DS / RG DS Plus（双屏）：自动从 KMS 读面板分辨率（640×480 或 1024×768），
-同一份 640×480 逻辑布局缩放到两块屏——上屏为状态/地址/操作卡片，下屏为大幅
-二维码与连接提示，两屏同步刷新；上屏三个按钮也支持触摸。BFM_SINGLE_SCREEN=1
-可强制单屏，BFM_FORCE_DUAL=1 可在双屏机器上强制双屏（用于调试）。
+同一份 640×480 逻辑布局缩放到两块屏：
+  上屏 = 状态 / 地址 / 二维码 / 操作卡片 / 右上角电量（充电、低电变色）；
+  下屏 = 触摸 HUD：空闲显示时钟，有传输时显示实时进度（文件名、百分比、速度、
+         剩余时间），触摸「继续传输 / 取消传输」直接控制浏览器里的上传；暂停时
+         可触摸「继续传输」从断点接着传。
+防休眠（主机端）：跟网页版一致，开启时弹窗提醒，10 分钟没有操作或传输自动关闭。
+CFM_SINGLE_SCREEN=1 可强制单屏，CFM_FORCE_DUAL=0 也可强制单屏（调试用）。
 
-中英文同一份代码：T(中文, English) 按系统语言取文案——先看 BFM_LANG，再看
-/data/banana/settings.conf 的 language=，都没有就中文；系统里找不到中文字体时
-说英文，不至于屏幕上一堆方框。
-
-Interactive menu for BananaFileManager on the handheld. Single-screen devices
-get the original 640×480 card; RG DS Plus gets a native dual-screen layout:
-top screen shows status/addresses/controls, bottom screen shows a large QR
-code and connection hints, refreshed together. A toggles the server, Y toggles
-the sleep guard, B exits; 30 s idle auto-exits. BFM_SINGLE_SCREEN=1 forces the
-single-screen layout, BFM_FORCE_DUAL=1 forces dual-screen for debugging.
-
-Other portability notes: bundled PySDL2 first, fonts searched in several places
-(with English fallback when no CJK font exists), and any crash is recorded in
-menu.log with a full traceback before the server is started directly.
+纯中文分支：界面固定中文，文案统一走 T()。
 """
 import os
 import sys
 import re
 import glob
 import time
+import json
+import socket
+import ctypes
 import warnings
 import traceback
 import subprocess
+import urllib.request
+
+try:
+    import awake as _awake       # 主机端防休眠：让 bananad 的 transfer_hold 认得出（合盖不断连）
+except Exception:
+    _awake = None
 
 warnings.filterwarnings("ignore", category=DeprecationWarning)
+try:
+    urllib.request.ProxyHandler  # noqa
+    _HTTP = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+except Exception:
+    _HTTP = urllib.request.build_opener()
 
 # 装在哪就在哪跑：脚本/库/字体跟着 menu.py 所在的目录；可变状态（日志、证书、pid）
-# 在 BFM_DIR（Store 包指向自己的 data/，Ports/本地包默认就是这一目录）。
-# Scripts, libs and fonts live beside menu.py; mutable state (log, cert, pid)
-# stays in BFM_DIR (the Store package points it at data/, kept across updates).
+# 在 CFM_DIR（Store 包指向自己的 data/，Ports/本地包默认就是这一目录）。
 _HERE = os.path.dirname(os.path.abspath(__file__))
 D = _HERE
-LOG = (os.environ.get("BFM_DIR") or _HERE) + "/menu.log"
+LOG = (os.environ.get("CFM_DIR") or _HERE) + "/menu.log"
 
 # ---- 让 sdl2 找得到：包内优先，其次 PortMaster，最后系统 ----
 for _p in (
@@ -57,6 +60,23 @@ for _p in (
 os.environ.setdefault("SDL_VIDEODRIVER", "kmsdrm")
 os.environ.setdefault("SDL_KMSDRM_REQUIRE_DRM_MASTER", "0")
 os.environ.setdefault("PYSDL2_DLL_PATH", "/usr/lib")
+
+# 防休眠：跟网页版一致，10 分钟没有操作 / 传输就自动关闭
+AW_IDLE = 10 * 60
+NOSLEEP_FILE = "/run/banana/transfer.pid"
+def _env_port(name, default):
+    try:
+        v = int(os.environ.get(name, "") or default)
+        return v if 0 < v < 65536 else default
+    except ValueError:
+        return default
+
+
+# 纯中文分支（CFM）默认 8081 / 8444，与主线 BFM 的 8080 / 8443 错开，可同时运行。
+HTTP_PORT = _env_port("CFM_HTTP_PORT", 8081)
+HTTPS_PORT = _env_port("CFM_HTTPS_PORT", 8444)
+HUD_URL = "http://127.0.0.1:%d" % HTTP_PORT
+VERSION = "1.0.10"   # 上屏标题栏显示的版本号，与发布包/网页 server_version 保持一致
 
 
 def log(m):
@@ -88,23 +108,9 @@ LATIN = _first_existing([
 ] + sorted(glob.glob("/usr/share/banana/**/fonts/*.ttf", recursive=True))
   + sorted(glob.glob("/usr/share/banana/**/fonts/*.otf", recursive=True)))
 
-# 语言：BFM_LANG 强制 > BananaOS 的 /data/banana/settings.conf（language=zh-cn / en-us）
-# Language: BFM_LANG first, then BananaOS settings.conf (language=zh-cn / en-us)
-_sys_lang = (os.environ.get("BFM_LANG") or "").strip().lower()
-if not _sys_lang:
-    try:
-        for _l in open("/data/banana/settings.conf", encoding="utf-8"):
-            if _l.strip().startswith("language") and "=" in _l:
-                _sys_lang = _l.split("=", 1)[1].strip().strip('"').lower()
-    except OSError:
-        pass
-# 没中文字体就说英文，别让屏幕上一堆方框；系统语言不是中文也说英文
-EN = bool((not CJK) or (_sys_lang and not _sys_lang.startswith("zh")))
-
-
-def T(zh, en):
-    return en if EN else zh
-
+def T(zh, en=None):
+    """纯中文分支：固定返回中文文案。"""
+    return zh
 
 
 # ---- Pure-Python QR Code (Version 2, 25x25, ECC-L, byte mode, up to 32 bytes) ----
@@ -242,18 +248,16 @@ def _qr_matrix(text):
     return m
 
 
-NOSLEEP_FILE = "/run/banana/transfer.pid"
-
-
-def _server_pid():
+# ---- 主机端防休眠（/run/banana/transfer.pid：bananad 的 transfer_hold 认它） ----
+def _read_pidfile():
     try:
-        out = subprocess.run(["pgrep", "-f", "BananaFileManager.py"],
-                             capture_output=True, text=True, timeout=2).stdout.strip()
-        if out:
-            return int(out.splitlines()[0])
+        raw = open(NOSLEEP_FILE, encoding="utf-8").read().split()
+        if not raw:
+            return None
+        start = raw[1] if len(raw) > 1 else ""
+        return int(raw[0]), start
     except Exception:
-        pass
-    return os.getpid()
+        return None
 
 
 def _proc_start(pid):
@@ -265,37 +269,110 @@ def _proc_start(pid):
         return ""
 
 
-def nosleep_on():
+def _pid_alive(pid, start=""):
     try:
-        raw = open(NOSLEEP_FILE, encoding="utf-8").read().strip().split()
-        if not raw:
-            return False
-        pid = int(raw[0])
-        return os.path.exists("/proc/%d" % pid)
-    except Exception:
+        os.kill(int(pid), 0)
+    except OSError:
         return False
-
-
-def toggle_nosleep():
-    try:
-        if nosleep_on():
-            os.unlink(NOSLEEP_FILE)
+    if start:
+        cur = _proc_start(int(pid))
+        if cur and cur != start:
             return False
-        pid = _server_pid()
+    return True
+
+
+NOSLEEP_OWNER = "menu"
+
+
+def nosleep_on():
+    if _awake is not None:
+        return _awake.is_held(NOSLEEP_OWNER)
+    info = _read_pidfile()
+    return bool(info and _pid_alive(info[0], info[1]))
+
+
+def _write_nosleep(pid=None):
+    if _awake is not None:
+        ok = _awake.acquire(NOSLEEP_OWNER)
+        if not ok:
+            log("write nosleep failed: awake.acquire")
+        return ok
+    pid = pid or os.getpid()
+    try:
         st = _proc_start(pid)
         os.makedirs(os.path.dirname(NOSLEEP_FILE), exist_ok=True)
-        with open(NOSLEEP_FILE, "w", encoding="utf-8") as f:
+        tmp = NOSLEEP_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
             f.write(("%d %s\n" % (pid, st)) if st else ("%d\n" % pid))
+        os.replace(tmp, NOSLEEP_FILE)
         return True
     except OSError:
-        return nosleep_on()
+        log("write nosleep failed:\n" + traceback.format_exc())
+        return False
+
+
+def _clear_nosleep():
+    if _awake is not None:
+        _awake.release(NOSLEEP_OWNER)
+        return
+    try:
+        os.unlink(NOSLEEP_FILE)
+    except OSError:
+        pass
+
+
+def _server_pid():
+    """正在跑的 CananaFileManager.py 进程 pid；没有就返 0。"""
+    try:
+        out = subprocess.run(["pgrep", "-f", D + "/CananaFileManager.py"],
+                             capture_output=True, text=True, timeout=2).stdout.strip()
+        for line in out.splitlines():
+            try:
+                pid = int(line.strip())
+            except ValueError:
+                continue
+            if _pid_alive(pid):
+                return pid
+    except Exception:
+        pass
+    return 0
+
 
 def running():
+    """本实例的服务是否在听（明文 HTTP_PORT 或 https HTTPS_PORT）；本地 socket 探测，比 netstat 快。"""
+    for port in (HTTP_PORT, HTTPS_PORT):
+        s = None
+        try:
+            s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            s.settimeout(0.15)
+            if s.connect_ex(("127.0.0.1", port)) == 0:
+                return True
+        except OSError:
+            pass
+        finally:
+            if s is not None:
+                try:
+                    s.close()
+                except OSError:
+                    pass
+    return False
+
+
+def https_on():
+    """https HTTPS_PORT 端口是否真的在听（没有 openssl 生成不了证书时就只开明文 HTTP_PORT）。"""
+    s = None
     try:
-        out = subprocess.run(["netstat", "-lnt"], capture_output=True, text=True, timeout=2).stdout
-        return bool(re.search(r":(?:8080|8443)\s", out))
-    except Exception:
+        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        s.settimeout(0.15)
+        return s.connect_ex(("127.0.0.1", HTTPS_PORT)) == 0
+    except OSError:
         return False
+    finally:
+        if s is not None:
+            try:
+                s.close()
+            except OSError:
+                pass
 
 
 def ips():
@@ -311,6 +388,50 @@ def ips():
     return sorted(set(out))
 
 
+POWER_SUPPLY_DIR = "/sys/class/power_supply"
+
+
+def _read_sysfs(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def battery_info(base=None):
+    """读掌机电池（/sys/class/power_supply 里 type=Battery 的节点，RK817 是 battery）。
+
+    返回 {"ok": True, "pct": 0-100, "status": 原始状态,
+          "charging": 正在充电, "full": 已充满, "low": 放电且 <=15%}；
+    读不到电池（台式机 / 无电池节点）返回 {"ok": False}，界面就不画电量。
+    """
+    base = base or POWER_SUPPLY_DIR
+    try:
+        names = sorted(os.listdir(base))
+    except OSError:
+        return {"ok": False}
+    for name in names:
+        d = os.path.join(base, name)
+        if _read_sysfs(os.path.join(d, "type")) != "Battery":
+            continue
+        present = _read_sysfs(os.path.join(d, "present"))
+        if present and present != "1":
+            continue
+        try:
+            pct = int(round(float(_read_sysfs(os.path.join(d, "capacity")))))
+        except ValueError:
+            continue
+        pct = max(0, min(100, pct))
+        status = _read_sysfs(os.path.join(d, "status")) or "Unknown"
+        charging = status == "Charging"
+        full = status == "Full"
+        return {"ok": True, "pct": pct, "status": status,
+                "charging": charging, "full": full,
+                "low": not charging and not full and pct <= 15}
+    return {"ok": False}
+
+
 def control(start):
     subprocess.run(["sh", D + ("/start.sh" if start else "/stop.sh")],
                    capture_output=True, timeout=20)
@@ -323,6 +444,62 @@ def start_server_direct():
         log("fallback: start.sh 已执行, running=%s" % running())
     except Exception:
         log("fallback start.sh failed:\n" + traceback.format_exc())
+
+
+# ---- 跟本机服务的 HUD 接口（127.0.0.1:HTTP_PORT，免登录） ----
+def fetch_hud():
+    """服务端 HUD 状态 dict；超时 / 服务忙 / 解析失败返回 None（调用方保留上一帧，别闪回时钟）。"""
+    try:
+        with _HTTP.open(HUD_URL + "/api/hud/status", timeout=0.6) as r:
+            j = json.loads(r.read().decode("utf-8", "replace"))
+            return j if isinstance(j, dict) else None
+    except Exception:
+        return None
+
+
+def post_hud_cmd(act):
+    try:
+        req = urllib.request.Request(
+            HUD_URL + "/api/hud/cmd", data=json.dumps({"act": act}).encode("utf-8"),
+            headers={"Content-Type": "application/json"}, method="POST")
+        with _HTTP.open(req, timeout=0.4) as r:
+            return json.loads(r.read().decode("utf-8", "replace"))
+    except Exception:
+        return {}
+
+
+def fmt_size(n):
+    try:
+        n = float(n)
+    except (TypeError, ValueError):
+        return "?"
+    for u in ("B", "KB", "MB", "GB", "TB"):
+        if n < 1024 or u == "TB":
+            return ("%.0f %s" % (n, u)) if u == "B" else ("%.1f %s" % (n, u))
+        n /= 1024.0
+    return "%.1f TB" % n
+
+
+def eta_text(sec):
+    try:
+        sec = max(1, int(round(float(sec))))
+    except (TypeError, ValueError):
+        return "?"
+    if sec < 60:
+        return "%d 秒" % sec
+    return "%d:%02d" % (sec // 60, sec % 60)
+
+
+def mmss(sec):
+    sec = max(0, int(round(sec)))
+    return "%02d:%02d" % (sec // 60, sec % 60)
+
+
+_WD_ZH = "一二三四五六日"
+
+
+def date_text(tm):
+    return "%d年%d月%d日 星期%s" % (tm.tm_year, tm.tm_mon, tm.tm_mday, _WD_ZH[tm.tm_wday])
 
 
 # retrogame_joypad 的按钮编号来自 PortMaster/gamecontrollerdb.txt：
@@ -345,7 +522,6 @@ def main():
 
     # RG DS / RG DS Plus 都有两块面板：从 KMS 读真实分辨率（RG DS 640×480，
     # RG DS Plus 1024×768），按 4:3 缩放到同一份 640×480 逻辑布局。
-    # 其它掌机只有一块屏，继续走原来的 sdl2.ext 单窗口路径。
     wins, renderers = [], []
     win, renderer = None, None
     dual = False
@@ -357,11 +533,11 @@ def main():
             panel_w, panel_h = mode.w, mode.h
     log("panel mode: %dx%d, displays=%d" % (panel_w, panel_h, ndisp))
     if (ndisp >= 2
-            and not os.environ.get("BFM_SINGLE_SCREEN")
-            and os.environ.get("BFM_FORCE_DUAL") != "0"):
+            and not os.environ.get("CFM_SINGLE_SCREEN")
+            and os.environ.get("CFM_FORCE_DUAL") != "0"):
         try:
             for x in (0, panel_w):
-                w = sdl2.SDL_CreateWindow(b"BananaFileManager", x, 0, panel_w, panel_h,
+                w = sdl2.SDL_CreateWindow("香蕉全能管理器".encode("utf-8"), x, 0, panel_w, panel_h,
                                           sdl2.SDL_WINDOW_FULLSCREEN | sdl2.SDL_WINDOW_SHOWN)
                 if not w:
                     raise RuntimeError("SDL_CreateWindow(x=%d): %s" % (x, sdl2.SDL_GetError()))
@@ -385,7 +561,7 @@ def main():
             wins, renderers = [], []
     if not dual:
         # 用 sdl2.ext 高层 API（PortMaster 同款）——底层窗口在部分屏上报 CRTC 错误
-        win = sdl2.ext.Window("BananaFileManager", size=(640, 480),
+        win = sdl2.ext.Window("香蕉全能管理器", size=(640, 480),
                               flags=sdl2.SDL_WINDOW_FULLSCREEN)
         win.show()
         renderer = sdl2.ext.Renderer(win)
@@ -396,7 +572,12 @@ def main():
     fbig = ttf.TTF_OpenFont(latin.encode(), int(34 * fs))
     fmed = ttf.TTF_OpenFont(cjk.encode(), int(22 * fs))
     fsmall = ttf.TTF_OpenFont(cjk.encode(), int(18 * fs))
-    if not fbig or not fmed or not fsmall:
+    fclock = ttf.TTF_OpenFont(latin.encode(), int(62 * fs))
+    # 中文品牌名「香蕉全能管理器」用中文字体单独开一号；英文仍是 Pixelify 34px
+    fbrand = ttf.TTF_OpenFont(cjk.encode(), int(30 * fs))
+    # 下屏署名 Power by acggxx：正体、比标题小一号（28px）
+    facg = ttf.TTF_OpenFont(latin.encode(), int(28 * fs))
+    if not fbig or not fmed or not fsmall or not fclock or not facg or not fbrand:
         log("font open failed: cjk=%r latin=%r err=%s" % (CJK, LATIN, sdl2.SDL_GetError()))
         return 1
 
@@ -408,42 +589,212 @@ def main():
             sdl2.SDL_JoystickName(joy), sdl2.SDL_JoystickNumButtons(joy)))
     else:
         log("joystick open failed: %s" % sdl2.SDL_GetError())
-    log("menu started (cjk=%r en=%s driver=%s/%s dual=%s displays=%d panel=%dx%d scale=%.2f)" % (
-        CJK, EN, os.environ.get("SDL_VIDEODRIVER"), os.environ.get("SDL_KMSDRM_FIRST"),
+    log("menu started (cjk=%r driver=%s/%s dual=%s displays=%d panel=%dx%d scale=%.2f)" % (
+        CJK, os.environ.get("SDL_VIDEODRIVER"), os.environ.get("SDL_KMSDRM_FIRST"),
         dual, ndisp, panel_w, panel_h, fs))
 
     event = sdl2.SDL_Event()
-    view_w, view_h = (panel_w, panel_h) if dual else (640, 480)
     top_wid = sdl2.SDL_GetWindowID(wins[0]) if dual else sdl2.SDL_GetWindowID(win.window)
-    start_ts = time.time()
-    last_draw = 0
-    msg = ""
-    msg_until = 0
-    done = False
+    bottom_wid = sdl2.SDL_GetWindowID(wins[1]) if dual else 0
+    view_w, view_h = (panel_w, panel_h) if dual else (640, 480)
 
     PAL = dict(
         BG=(30, 34, 51), GRID=(37, 42, 64), CARD=(36, 40, 59), PANEL=(26, 30, 46),
-        EDGE=(59, 66, 97), BORDER=(86, 95, 137), GOLD=(245, 197, 66),
+        PANEL2=(47, 53, 73), EDGE=(59, 66, 97), BORDER=(86, 95, 137), GOLD=(245, 197, 66),
+        GOLD_D=(58, 46, 22), TEAL=(79, 214, 190), TEAL_D=(31, 77, 58),
         GREEN=(115, 218, 202), GREEN2=(158, 206, 106), BLUE=(122, 162, 247),
+        RED=(247, 118, 142), ORANGE=(255, 205, 110),
         BODY=(192, 202, 245), GRAY=(154, 165, 206), DIM=(120, 124, 153), INK=(26, 27, 38),
     )
 
+    # ---- 状态（main 内闭包共享） ----
+    state_on = running()
+    awake_on = nosleep_on()
+    awake_last = time.time()
+    modal = None                 # None | "awake_on"
+    cancel_arm_until = 0.0
+    toast_text = ""
+    toast_until = 0.0
+    hud = {}
+    hud_active = None            # 最近一次真实传输状态（文件间隙 / 轮询偶发失败时续显，避免闪回时钟）
+    hud_active_ts = 0.0
+    hud_hold_until = 0.0         # 用户点了取消后不再续显旧进度
+    HUD_HOLD = 2.0
+    done_key = None
+    addrs_cache = []
+    addrs_ts = 0.0
+    batt = {"ok": False}
+    batt_ts = 0.0
+
+    def set_toast(txt, secs=3.5):
+        nonlocal toast_text, toast_until
+        toast_text = txt
+        toast_until = time.time() + secs
+
+    def note_activity(now=None):
+        nonlocal awake_last
+        if awake_on:
+            awake_last = time.time() if now is None else now
+
+    def awake_chip_text(now):
+        return "防休眠 开 " + mmss(awake_last + AW_IDLE - now)
+
+    def ensure_awake_file():
+        """保持主机端防休眠：暂存本应用的 game.pid 并让 transfer.pid 指向活进程（合盖不断连）。"""
+        if _awake is not None:
+            _awake.acquire(NOSLEEP_OWNER)
+            return
+        pid = _server_pid() or os.getpid()
+        cur = _read_pidfile()
+        if cur and cur[0] == pid and cur[1]:
+            return
+        _write_nosleep(pid)
+
+    def awake_off(reason):
+        nonlocal awake_on
+        if not awake_on:
+            return
+        awake_on = False
+        _clear_nosleep()
+        if reason == "idle":
+            set_toast("防休眠已关闭（10 分钟无操作或传输）", 4.0)
+        elif reason == "service":
+            set_toast("防休眠已关闭（服务已停止）", 3.5)
+        elif reason == "manual":
+            set_toast("防休眠已关闭", 2.5)
+        else:
+            set_toast("防休眠已关闭", 2.5)
+        log("awake off: %s" % reason)
+
+    def awake_toggle():
+        nonlocal awake_on, awake_last, modal
+        if awake_on:
+            awake_off("manual")
+            return
+        awake_on = True
+        awake_last = time.time()
+        ensure_awake_file()
+        modal = "awake_on"           # 打开时在上屏弹窗提醒（摸「知道了」或按任意键关）
+        log("awake on pidfile=%r" % (_read_pidfile(),))
+
+    def refresh_hud(now):
+        nonlocal hud, done_key, hud_active, hud_active_ts, hud_hold_until
+        h = fetch_hud()
+        if h is None:
+            return False             # 服务忙 / 超时：保留上一帧，绝不把传输卡片闪成时钟
+        hud = h
+        hs = hud.get("state", "idle")
+        if hs in ("run", "paused"):
+            hud_active = dict(hud)
+            hud_active_ts = now
+            if now < hud_hold_until:  # 新的传输已经开始，取消后的抑制失效
+                hud_hold_until = 0.0
+        if awake_on and hs == "run":
+            note_activity(now)       # 传输中算有操作，跟网页分片进度续期一致
+        done = hud.get("done")
+        if done:
+            k = (done.get("name"), done.get("size"))
+            if k != done_key:
+                done_key = k
+                note_activity(now)
+        else:
+            done_key = None
+        return True
+
+    def hud_view(now):
+        """下屏该画什么：("xfer", 状态) / ("done", 完成信息) / ("clock", None)。
+        文件间隙或服务端短暂空闲时保留最近的传输卡片一小会儿，避免闪回时钟；
+        真正的完成提示（done）永远优先。"""
+        h = hud if isinstance(hud, dict) else {}
+        hs = h.get("state", "idle")
+        if hs in ("run", "paused"):
+            return "xfer", h
+        done = h.get("done")
+        if done and done.get("age", 99) < 5.0:
+            return "done", done
+        if (hud_active is not None and now >= hud_hold_until
+                and now - hud_active_ts <= HUD_HOLD):
+            return "xfer", hud_active
+        return "clock", None
+
+    def perform_hud(act):
+        nonlocal cancel_arm_until, hud_active, hud_hold_until
+        _vm, _vh = hud_view(time.time())
+        _h = _vh if _vm == "xfer" else (hud if isinstance(hud, dict) else {})
+        local_now = _h.get("kind") == "local"
+        local_move = _h.get("op") == "move"
+        res = post_hud_cmd(act)
+        if not res or not res.get("ok"):
+            reason = (res or {}).get("reason", "")
+            if reason == "idle":
+                msg = "当前没有传输任务"
+            elif reason == "no_browser":
+                msg = "浏览器已断开：请在手机 / 电脑上重新打开页面并选文件继续"
+            elif reason == "paused":
+                msg = "传输已经是暂停状态"
+            elif reason == "running":
+                msg = "传输正在进行中"
+            else:
+                msg = "操作没有生效，请查看 menu.log"
+            set_toast(msg, 4.0)
+        else:
+            if act == "cancel":
+                hud_hold_until = time.time() + 60.0
+                hud_active = None
+            if local_now:
+                what = "移动" if local_move else "复制"
+                if act == "pause":
+                    set_toast("已暂停机内%s · 进度保留" % what)
+                elif act == "resume":
+                    set_toast("已继续机内%s" % what)
+                elif act == "cancel":
+                    set_toast("已取消机内%s，半成品已清理" % what)
+            elif act == "pause":
+                set_toast("已暂停传输（断点已保存）")
+            elif act == "resume":
+                set_toast("已继续传输")
+            elif act == "cancel":
+                set_toast("已取消传输，断点缓存已清理")
+        cancel_arm_until = 0.0
+        refresh_hud(time.time())
+        log("hud cmd %s -> %r" % (act, res))
+
+    # ---- SDL 绘制工具：逻辑 640×480，按面板尺寸缩放 ----
     def _tools(r, logical, k=1.0):
         sdl2.SDL_RenderSetLogicalSize(r, logical[0], logical[1])
+        sdl2.SDL_SetRenderDrawBlendMode(r, sdl2.SDL_BLENDMODE_BLEND)
 
         def px(v):
             return int(round(v * k))
 
-        def rect(x, y, w, h, col):
-            sdl2.SDL_SetRenderDrawColor(r, col[0], col[1], col[2], 255)
+        def rect(x, y, w, h, col, a=255):
+            sdl2.SDL_SetRenderDrawColor(r, col[0], col[1], col[2], a)
             sdl2.SDL_RenderFillRect(r, sdl2.SDL_Rect(px(x), px(y), px(w), px(h)))
 
         def box(x, y, w, h, fill, border, bw=2):
             rect(x, y, w, h, border)
             rect(x + bw, y + bw, w - 2 * bw, h - 2 * bw, fill)
 
+        def tw(font, s_txt):
+            w = ctypes.c_int(0)
+            h = ctypes.c_int(0)
+            try:
+                ttf.TTF_SizeUTF8(font, s_txt.encode("utf-8"), ctypes.byref(w), ctypes.byref(h))
+            except Exception:
+                return 0, 0
+            return w.value, h.value
+
+        def fit(font, s_txt, max_w):
+            s_txt = "" if s_txt is None else str(s_txt)
+            if tw(font, s_txt)[0] <= px(max_w):
+                return s_txt
+            out = s_txt
+            while len(out) > 1 and tw(font, out + "…")[0] > px(max_w):
+                out = out[:-1]
+            return out + "…"
+
         def text(font, s_txt, x, y, col, center=False, right=False):
-            surf = ttf.TTF_RenderUTF8_Blended(font, s_txt.encode("utf-8"),
+            surf = ttf.TTF_RenderUTF8_Blended(font, str(s_txt).encode("utf-8"),
                                               sdl2.SDL_Color(col[0], col[1], col[2], 255))
             if not surf:
                 return 0
@@ -456,223 +807,532 @@ def main():
             sdl2.SDL_FreeSurface(surf)
             return h
 
-        return rect, box, text
+        return rect, box, text, fit, tw
 
-    def _state():
-        return running(), nosleep_on(), ips()
-
-    def _card(rect, box, text, on, ns, addrs):
-        """原来的 640×480 卡片；上屏传 k=1.6 即可原生铺满 1024×768。"""
+    def _bg(rect, box):
         P = PAL
         rect(0, 0, 640, 480, P["BG"])
         for gy in range(0, 480, 16):
             rect(0, gy, 640, 1, P["GRID"])
         for gx in range(0, 640, 16):
             rect(gx, 0, 1, 480, P["GRID"])
-
         box(24, 20, 592, 440, P["CARD"], P["BORDER"], 2)
-        box(44, 40, 552, 58, P["PANEL"], P["EDGE"], 2)
-        text(fbig, "BananaFileManager", 64, 48, P["GOLD"])
-        text(fsmall, T("无线文件传输", "Wi-Fi File Server"), 576, 60, P["GRAY"], right=True)
 
-        box(44, 110, 552, 56, P["PANEL"], (65, 166, 181) if on else P["EDGE"], 2)
-        if on:
-            box(60, 123, 124, 30, (31, 77, 58), (79, 214, 190), 2)
-            text(fsmall, T("● 运行中", "● Running"), 122, 128, P["GREEN"], center=True)
-        else:
-            box(60, 123, 124, 30, (51, 56, 77), P["BORDER"], 2)
-            text(fsmall, T("○ 未运行", "○ Stopped"), 122, 128, (169, 177, 214), center=True)
-        text(fsmall, T("HTTP 8080 / HTTPS 8443", "HTTP 8080 / HTTPS 8443"), 198, 129, P["BODY"])
-        if ns:
-            box(446, 123, 134, 30, (58, 46, 22), P["GOLD"], 2)
-            text(fsmall, T("防休眠: 开", "Awake: ON"), 513, 128, P["GOLD"], center=True)
-        else:
-            box(446, 123, 134, 30, (40, 44, 62), P["EDGE"], 1)
-            text(fsmall, T("防休眠: 关", "Awake: OFF"), 513, 128, P["DIM"], center=True)
+    def _battery_pill(rect, box, text, info):
+        """上屏右上角电量胶囊：电池图标（按百分比填充）+ 百分比；
+        充电时电池里叠一枚金色闪电并整块变绿，充满绿色，放电且 ≤15% 红色。"""
+        P = PAL
+        pct = max(0, min(100, int(info.get("pct", 0))))
+        charging = bool(info.get("charging"))
+        full = bool(info.get("full"))
+        low = bool(info.get("low"))
+        col = P["GREEN"] if (charging or full) else (P["RED"] if low else P["BODY"])
+        x, y, w, h = 488, 49, 96, 34
+        box(x, y, w, h, P["PANEL"], col if (charging or full or low) else P["EDGE"], 1)
+        bx, by = x + 9, y + 9
+        rect(bx, by, 28, 16, col)               # 电池外框
+        rect(bx + 2, by + 2, 24, 12, P["PANEL"])
+        rect(bx + 28, by + 4, 4, 8, col)        # 正极凸点
+        fw = int(round(24 * pct / 100.0))
+        if fw > 0:
+            rect(bx + 2, by + 2, fw, 12, col)
+        if charging:                            # 电池图标里的金色闪电
+            for dy_, dx_, bw_ in ((2, 16, 3), (3, 15, 3), (4, 14, 3), (5, 13, 3),
+                                  (6, 11, 8), (7, 15, 3), (8, 14, 3), (9, 13, 3),
+                                  (10, 12, 3), (11, 11, 3), (12, 10, 3)):
+                rect(bx + dx_, by + dy_, bw_, 1, P["GOLD"])
+        text(fsmall, "%d%%" % pct, bx + 40, y + 7, col)
 
-        box(44, 178, 552, 188, P["PANEL"], P["EDGE"], 1)
-        text(fsmall, T("电脑或手机浏览器打开（右侧可扫码）：", "Open in browser (or scan QR):"),
-             64, 192, P["GRAY"])
-        ay = 224
+    def _head(rect, box, text, right_txt, batt=None, brand=None, brand_font=None):
+        P = PAL
+        box(44, 40, 552, 52, P["PANEL"], P["EDGE"], 2)
+        text(brand_font or fbig, brand or "香蕉全能管理器",
+             64, 46 if brand_font is fbrand else (48 if brand_font is facg else 44), P["GOLD"])
+        if batt and batt.get("ok"):
+            _battery_pill(rect, box, text, batt)
+        else:
+            text(fsmall, right_txt, 576, 56, P["GRAY"], right=True)
+
+    def _chips(rect, box, text, now):
+        """下屏底部状态条：服务运行状态 + 防休眠倒计时（样式与上屏状态块一致）。"""
+        P = PAL
+        box(44, 360, 300, 48, P["PANEL"], P["EDGE"], 2)
+        if state_on:
+            box(58, 370, 132, 30, P["TEAL_D"], P["TEAL"], 2)
+            text(fsmall, "● 运行中", 124, 376, P["GREEN"], center=True)
+        else:
+            box(58, 370, 132, 30, (51, 56, 77), P["BORDER"], 2)
+            text(fsmall, "○ 未运行", 124, 376, (169, 177, 214), center=True)
+        text(fsmall, "HTTP %d" % HTTP_PORT, 206, 376, P["BODY"])
+        if awake_on:
+            box(356, 360, 240, 48, P["GOLD_D"], P["GOLD"], 2)
+            text(fsmall, awake_chip_text(now), 476, 376, P["GOLD"], center=True)
+        else:
+            box(356, 360, 240, 48, (40, 44, 62), P["EDGE"], 2)
+            text(fsmall, "防休眠 关", 476, 376, P["DIM"], center=True)
+
+    def _toast_bottom(rect, box, text, fit, now):
+        P = PAL
+        if toast_text and now < toast_until:
+            box(44, 418, 552, 28, P["PANEL2"], P["BLUE"], 1)
+            text(fsmall, fit(fsmall, toast_text, 524), 320, 422, P["ORANGE"], center=True)
+
+    def _modal(T_):
+        rect, box, text, fit, tw = T_
+        P = PAL
+        rect(0, 0, 640, 480, (8, 10, 18), 182)
+        box(88, 118, 464, 244, P["CARD"], P["GOLD"], 3)
+        box(104, 134, 432, 44, P["GOLD_D"], P["GOLD"], 2)
+        text(fmed, "防休眠已开启", 320, 142, P["GOLD"], center=True)
+        text(fsmall, fit(fsmall, "掌机不会因空闲休眠或合盖断开连接", 420),
+             320, 194, P["BODY"], center=True)
+        text(fsmall, fit(fsmall, "10 分钟无操作或传输会自动关闭", 420),
+             320, 222, P["GRAY"], center=True)
+        text(fsmall, fit(fsmall, "按任意键关闭提醒；之后按 Y 可手动关闭", 420),
+             320, 250, P["GRAY"], center=True)
+        box(200, 296, 240, 48, P["GOLD"], P["GOLD"], 2)
+        text(fmed, "知道了", 320, 306, P["INK"], center=True)
+
+    # ---- 上屏：状态 / 地址 / 二维码 / 按钮 ----
+    def _draw_top(T_, addrs, now):
+        rect, box, text, fit, tw = T_
+        P = PAL
+        _bg(rect, box)
+        _head(rect, box, text, "无线文件传输", batt,
+              "香蕉全能管理器", fbrand or fbig)
+        # 版本号：标题右侧小字，落在标题与电量胶囊之间的空隙，不与两者重叠
+        text(fsmall, "v" + VERSION, 412, 58, P["GRAY"])
+
+        # 服务状态 + 防休眠
+        box(44, 102, 356, 50, P["PANEL"], P["TEAL"] if state_on else P["EDGE"], 2)
+        if state_on:
+            box(58, 112, 132, 30, P["TEAL_D"], P["TEAL"], 2)
+            text(fsmall, "● 运行中", 124, 118, P["GREEN"], center=True)
+        else:
+            box(58, 112, 132, 30, (51, 56, 77), P["BORDER"], 2)
+            text(fsmall, "○ 未运行", 124, 118, (169, 177, 214), center=True)
+        text(fsmall, fit(fsmall, ("端口 %d / %d" % (HTTP_PORT, HTTPS_PORT) if https_on()
+                                  else "端口 %d" % HTTP_PORT), 190), 202, 118, P["BODY"])
+        if awake_on:
+            box(412, 102, 184, 50, P["GOLD_D"], P["GOLD"], 2)
+            text(fsmall, awake_chip_text(now), 504, 118, P["GOLD"], center=True)
+        else:
+            box(412, 102, 184, 50, (40, 44, 62), P["EDGE"], 2)
+            text(fsmall, "防休眠 关", 504, 118, P["DIM"], center=True)
+
+        # 地址 + 二维码
+        box(44, 160, 552, 176, P["PANEL"], P["EDGE"], 1)
+        text(fsmall, "电脑或手机浏览器打开（右侧可扫码）：",
+             64, 168, P["GRAY"])
+        ay = 190
         if addrs:
+            has_https = https_on()
             for ip in addrs[:2]:
-                text(fmed, "http://%s:8080/" % ip, 68, ay, P["GREEN2"])
-                ay += 28
-                text(fsmall, "https://%s:8443/" % ip, 68, ay, (250, 245, 200))
+                text(fmed, "http://%s:%d/" % (ip, HTTP_PORT), 66, ay, P["GREEN2"])
                 ay += 26
-            qm = _qr_matrix("http://%s:8080/" % addrs[0])
+                if has_https:
+                    text(fsmall, "https://%s:%d/" % (ip, HTTPS_PORT), 66, ay, (250, 245, 200))
+                    ay += 24
+            qm = _qr_matrix("http://%s:%d/" % (addrs[0], HTTP_PORT))
             qsz = len(qm)
             cell = 5
-            qx, qy = 446, 200
+            qx, qy = 454, 178
             rect(qx - 6, qy - 6, qsz * cell + 12, qsz * cell + 12, (255, 255, 255))
             for rr in range(qsz):
                 for cc in range(qsz):
                     if qm[rr][cc]:
                         rect(qx + cc * cell, qy + rr * cell, cell, cell, P["INK"])
-            text(fsmall, T("手机扫码直达", "Scan to open"),
-                 qx + (qsz * cell) // 2, qy + qsz * cell + 10, P["DIM"], center=True)
+            text(fsmall, "手机扫码直达",
+                 qx + (qsz * cell) // 2, qy + qsz * cell + 8, P["DIM"], center=True)
         else:
-            text(fmed, T("未检测到局域网连接", "No network detected"), 68, ay, (247, 118, 142))
-        if dual:
-            text(fsmall, T("下屏有大二维码 · 传大文件按 Y 防休眠",
-                           "Big QR on lower screen · Press Y for Awake"), 64, 338, P["DIM"])
+            text(fmed, "未检测到局域网连接", 68, 206, P["RED"])
+
+        # 提示行：有传输时显示进度摘要（单屏掌机也能看到）
+        _vm, _vh = hud_view(now)
+        hd = _vh if _vm == "xfer" else None
+        if hd:
+            nm = fit(fsmall, hd.get("name", ""), 186)
+            if hd.get("kind") == "local":
+                verb = "移动" if hd.get("op") == "move" else "复制"
+                hint = "机内%s：%s %d%% · 下屏可控制" % (
+                    verb, nm, int(round(float(hd.get("pct", 0)))))
+            else:
+                hint = "传输：%s %d%% · 下屏触摸可控制" % (
+                    nm, int(round(float(hd.get("tpct", hd.get("pct", 0))))))
+        elif dual:
+            hint = "下屏 HUD：空闲显示时钟，传输时显示实时进度"
         else:
-            text(fsmall, T("无需账号密码 · 传大文件建议按 Y 开启防休眠",
-                           "No password · Press Y for Awake on large files"), 64, 338, P["DIM"])
+            hint = "无需账号密码 · 传大文件按 Y 开启防休眠"
+        text(fsmall, fit(fsmall, hint, 524), 64, 338, P["DIM"])
 
-        if msg and time.time() < msg_until:
-            box(44, 344, 552, 28, (47, 53, 73), P["BLUE"], 1)
-            text(fsmall, msg, 320, 348, (255, 205, 110), center=True)
+        # toast（双屏时只在下方触摸屏显示，上屏不重复；单屏仍显示在这里）
+        if toast_text and now < toast_until and not dual:
+            box(44, 364, 552, 30, P["PANEL2"], P["BLUE"], 1)
+            text(fsmall, fit(fsmall, toast_text, 524), 320, 368, P["ORANGE"], center=True)
 
-        box(44, 386, 176, 52, P["GOLD"], P["GOLD"], 2)
-        text(fsmall, "[A] " + (T("停止服务", "Stop") if on else T("启动服务", "Start")),
-             132, 401, P["INK"], center=True)
-        box(232, 386, 176, 52, (47, 53, 73), P["GOLD"] if ns else P["GREEN"], 2)
-        text(fsmall, "[Y] " + (T("关防休眠", "Awake OFF") if ns else T("开防休眠", "Awake ON")),
-             320, 401, P["GOLD"] if ns else P["GREEN"], center=True)
-        box(420, 386, 176, 52, (47, 53, 73), P["BLUE"], 2)
-        text(fsmall, T("[B] 返回主菜单", "[B] Exit"), 508, 401, (224, 230, 255), center=True)
+        # 按钮
+        box(44, 400, 176, 48, P["GOLD"], P["GOLD"], 2)
+        text(fsmall, "[A] " + ("停止服务" if state_on else "启动服务"),
+             132, 412, P["INK"], center=True)
+        box(232, 400, 176, 48, P["PANEL2"], P["GOLD"] if awake_on else P["GREEN"], 2)
+        text(fsmall, "[Y] " + ("关防休眠" if awake_on else "开防休眠"),
+             320, 412, P["GOLD"] if awake_on else P["GREEN"], center=True)
+        box(420, 400, 176, 48, P["PANEL2"], P["BLUE"], 2)
+        text(fsmall, "[B] " + "退出菜单", 508, 412, (224, 230, 255), center=True)
 
-    def draw_single(on, ns, addrs):
-        rect, box, text = _tools(renderer.renderer, (640, 480))
-        _card(rect, box, text, on, ns, addrs)
-        renderer.present()
-
-    def draw_top(on, ns, addrs):
-        rect, box, text = _tools(renderers[0], (panel_w, panel_h), fs)
-        _card(rect, box, text, on, ns, addrs)
-        sdl2.SDL_RenderPresent(renderers[0])
-
-    def draw_bottom(on, ns, addrs):
-        # 下屏也按 640×480 逻辑坐标画，再按面板分辨率缩放：RG DS 原生 1:1，
-        # RG DS Plus 放大到 1024×768；同一份布局覆盖两块屏。
-        rect, box, text = _tools(renderers[1], (panel_w, panel_h), fs)
+    # ---- 下屏 HUD：空闲时钟 / 实时传输 / 传输完成 ----
+    def _clock_card(rect, box, text, fit, tw, now):
         P = PAL
-        rect(0, 0, 640, 480, P["BG"])
-        for gy in range(0, 480, 16):
-            rect(0, gy, 640, 1, P["GRID"])
-        for gx in range(0, 640, 16):
-            rect(gx, 0, 1, 480, P["GRID"])
-        box(24, 20, 592, 440, P["CARD"], P["BORDER"], 2)
+        box(44, 104, 552, 240, P["PANEL"], P["EDGE"], 2)
+        text(fsmall, "待机 · 等待传输", 320, 118, P["GRAY"], center=True)
+        tm = time.localtime(now)
+        text(fclock, time.strftime("%H:%M:%S", tm), 320, 150, P["GOLD"], center=True)
+        text(fmed, date_text(tm), 320, 236, P["BODY"], center=True)
+        text(fsmall, fit(fsmall, "手机 / 电脑浏览器上传时，这里实时显示进度", 480),
+             320, 290, P["DIM"], center=True)
 
-        text(fbig, T("扫码连接", "Scan to connect"), 320, 28, P["GOLD"], center=True)
-        text(fsmall, T("手机 / 电脑与掌机连接同一 Wi-Fi",
-                       "Phone / PC must join the same Wi-Fi"), 320, 68, P["GRAY"], center=True)
+    def _done_card(rect, box, text, fit, tw, done):
+        P = PAL
+        box(44, 104, 552, 240, P["PANEL"], P["TEAL"], 2)
+        text(fmed, "传输完成", 320, 124, P["GREEN"], center=True)
+        text(fmed, fit(fmed, done.get("name", ""), 480), 320, 176, P["BODY"], center=True)
+        text(fbig, fmt_size(done.get("size", 0)), 320, 222, P["GREEN2"], center=True)
+        text(fsmall, "稍后回到时钟", 320, 292, P["DIM"], center=True)
 
-        if addrs:
-            url = "http://%s:8080/" % addrs[0]
-            qm = _qr_matrix(url)
-            cell = 9
-            qsz = len(qm)
-            qx = (640 - qsz * cell) // 2
-            qy = 92
-            rect(qx - 7, qy - 7, qsz * cell + 14, qsz * cell + 14, (255, 255, 255))
-            for rr in range(qsz):
-                for cc in range(qsz):
-                    if qm[rr][cc]:
-                        rect(qx + cc * cell, qy + rr * cell, cell, cell, P["INK"])
-            text(fmed, url, 320, qy + qsz * cell + 14, P["GREEN2"], center=True)
-            text(fsmall, "https://%s:8443/" % addrs[0], 320,
-                 qy + qsz * cell + 40, (250, 245, 200), center=True)
+    def _xfer_card(rect, box, text, fit, tw, h, now):
+        P = PAL
+        run = h.get("state") == "run"
+        local = h.get("kind") == "local"
+        op_move = h.get("op") == "move"
+        pct = max(0.0, min(100.0, float(h.get("pct", 0.0))))
+        # 百分比按整批 / 总文件夹大小（tpct，上传时由服务端给），进度条仍按当前文件（pct）
+        tpct = max(0.0, min(100.0, float(h.get("tpct", pct))))
+        accent = P["TEAL"] if run else P["GOLD"]
+        # 状态标题 + 百分比
+        box(44, 104, 552, 52, P["PANEL"], accent, 2)
+        if local:
+            if run:
+                head = "● 正在移动" if op_move else "● 正在复制"
+            else:
+                head = "● 已暂停移动" if op_move else "● 已暂停复制"
         else:
-            box(60, 110, 520, 220, (51, 56, 77), (247, 118, 142), 2)
-            text(fmed, T("未检测到局域网连接", "No network detected"),
-                 320, 200, (247, 118, 142), center=True)
-            text(fsmall, T("连上 Wi-Fi 后再按 B 重进", "Connect Wi-Fi, then press B and re-open"),
-                 320, 250, P["GRAY"], center=True)
+            head = "● 正在传输" if run else "● 已暂停"
+        text(fmed, head, 64, 116, accent)
+        text(fbig, "%d%%" % int(round(tpct)), 576, 111, accent, right=True)
+        # 进度条
+        box(64, 164, 512, 16, (26, 30, 46), P["EDGE"], 1)
+        fw = int(round(510.0 * pct / 100.0))
+        if fw > 0:
+            rect(65, 165, fw, 14, P["GREEN"] if run else P["GOLD"])
+        # 文件名（机内复制 / 移动：当前正在传输的文件；上传：目标目录 + 文件名）
+        if local:
+            name = h.get("file") or h.get("name") or "?"
+        else:
+            name = ((h.get("dir", "") + "/") if h.get("dir") else "") + (h.get("name", "") or "?")
+        text(fmed, fit(fmed, name, 512), 64, 190, P["BODY"])
+        # 大小 / 速度 / 剩余时间
+        if local:
+            size_l = ("已移动 %s / %s" if op_move
+                      else "已复制 %s / %s") % (
+                fmt_size(h.get("have", 0)), fmt_size(h.get("size", 0)))
+        else:
+            size_l = "已传 %s / %s" % (
+                fmt_size(h.get("have", 0)), fmt_size(h.get("size", 0)))
+        text(fsmall, size_l, 64, 220, P["GRAY"])
+        if run:
+            spd = float(h.get("speed", 0) or 0)
+            if spd > 512:
+                right = fmt_size(spd) + "/s"
+                if h.get("eta") is not None:
+                    right += " · " + ("剩余约 %s" % eta_text(h.get("eta")))
+            else:
+                right = "测速中…"
+        elif local:
+            right = "已暂停 · 进度保留"
+        else:
+            right = "断点已保存"
+        text(fsmall, right, 576, 220, P["TEAL"] if run else P["GOLD"], right=True)
+        # 说明：机内复制/移动显示第几项 / 控制提示，上传则显示浏览器连接状态
+        if local:
+            bi, bt = int(h.get("batch_i") or 0), int(h.get("batch_total") or 0)
+            verb = "移动" if op_move else "复制"
+            if not run:
+                hint = "掌机内%s已暂停 · 触摸「继续」接着搬" % verb
+            elif bt > 1 and 0 < bi <= bt:
+                hint = "掌机内%s第 %d / %d 项 · 触摸可暂停 / 取消" % (verb, bi, bt)
+            else:
+                hint = "掌机内%s中 · 触摸可暂停 / 取消" % verb
+        elif run:
+            n = int(h.get("runs", 1) or 1)
+            hint = ("共 %d 个传输任务" % n) if n > 1 else \
+                "触摸按钮：暂停传输 / 取消传输"
+        elif h.get("browser"):
+            hint = "触摸「继续传输」从断点接着传"
+        else:
+            hint = "浏览器已断开 · 需在手机 / 电脑上重新选择文件"
+        text(fsmall, fit(fsmall, hint, 512), 64, 246, P["DIM"])
+        # 两个大触摸按钮：上传与机内复制 / 移动都能暂停 / 继续 / 取消
+        if run:
+            box(44, 282, 268, 58, P["PANEL2"], P["GOLD"], 2)
+            text(fmed, "暂停", 178, 296, P["GOLD"], center=True)
+        else:
+            box(44, 282, 268, 58, P["TEAL_D"], P["GREEN"], 2)
+            text(fmed, "继续", 178, 296, P["GREEN"], center=True)
+        cancel_lbl = ("取消移动" if op_move else "取消复制") \
+            if local else "取消传输"
+        if now < cancel_arm_until:
+            box(328, 282, 268, 58, P["RED"], P["RED"], 2)
+            text(fmed, "确认取消？", 462, 296, P["INK"], center=True)
+        else:
+            box(328, 282, 268, 58, P["PANEL2"], P["RED"], 2)
+            text(fmed, cancel_lbl, 462, 296, P["RED"], center=True)
 
-        box(40, 374, 260, 36, (31, 77, 58) if on else (51, 56, 77),
-            (79, 214, 190) if on else P["BORDER"], 2)
-        text(fsmall, ("● " + T("服务运行中", "Server running")) if on
-             else ("○ " + T("服务未启动", "Server stopped")),
-             170, 382, P["GREEN"] if on else (169, 177, 214), center=True)
-        box(340, 374, 260, 36, (58, 46, 22) if ns else (40, 44, 62),
-            P["GOLD"] if ns else P["EDGE"], 2)
-        text(fsmall, T("防休眠 开", "Awake ON") if ns else T("防休眠 关", "Awake OFF"),
-             470, 382, P["GOLD"] if ns else P["DIM"], center=True)
-
-        text(fsmall, T("A 启动/停止   Y 防休眠   B 返回主菜单",
-                       "A Start/Stop   Y Awake   B Exit"), 320, 424, P["DIM"], center=True)
-        if msg and time.time() < msg_until:
-            box(60, 448, 520, 24, (47, 53, 73), P["BLUE"], 1)
-            text(fsmall, msg, 320, 452, (255, 205, 110), center=True)
-        sdl2.SDL_RenderPresent(renderers[1])
+    def _draw_bottom(T_, now):
+        rect, box, text, fit, tw = T_
+        P = PAL
+        _bg(rect, box)
+        _head(rect, box, text, "传输监控 HUD", None,
+              "Power by acggxx", facg)
+        vm, vh = hud_view(now)
+        if vm == "xfer":
+            _xfer_card(rect, box, text, fit, tw, vh, now)
+        elif vm == "done":
+            _done_card(rect, box, text, fit, tw, vh)
+        else:
+            _clock_card(rect, box, text, fit, tw, now)
+        _chips(rect, box, text, now)
+        _toast_bottom(rect, box, text, fit, now)
 
     def draw_all():
-        on, ns, addrs = _state()
+        now = time.time()
         if dual:
-            draw_top(on, ns, addrs)
-            draw_bottom(on, ns, addrs)
+            rt = _tools(renderers[0], (panel_w, panel_h), fs)
+            _draw_top(rt, addrs_cache, now)
+            if modal:
+                _modal(rt)
+            sdl2.SDL_RenderPresent(renderers[0])
+            rb = _tools(renderers[1], (panel_w, panel_h), fs)
+            _draw_bottom(rb, now)
+            sdl2.SDL_RenderPresent(renderers[1])
         else:
-            draw_single(on, ns, addrs)
+            rs = _tools(renderer.renderer, (640, 480), 1.0)
+            _draw_top(rs, addrs_cache, now)
+            if modal:
+                _modal(rs)
+            renderer.present()
 
-    def toggle():
-        nonlocal msg, msg_until
+    # ---- 操作 ----
+    def toggle_service():
+        nonlocal state_on, hud, hud_active, hud_active_ts, done_key
         on = running()
-        msg = T("正在", "working:") + (T("停止", " stop") if on else T("启动", " start")) + T(" 服务…", " service...")
-        msg_until = time.time() + 20
+        set_toast("正在" + ("停止" if on else "启动")
+                  + " 服务…", 20.0)
         draw_all()                       # 先把提示画出来，别让界面像卡住
         control(not on)
         now_on = running()
+        state_on = now_on
         if now_on == on:
-            msg = T("操作没生效，请查看 menu.log", "did nothing, see menu.log")
+            set_toast("操作没生效，请查看 menu.log", 3.5)
         else:
-            msg = T("服务已", "service ") + (T("启动", "started") if now_on else T("停止", "stopped"))
-        msg_until = time.time() + 4
+            set_toast("服务已" + ("启动" if now_on else "停止"), 3.0)
+            if not now_on:
+                hud = {}
+                hud_active = None
+                hud_active_ts = 0.0
+                done_key = None
+            if awake_on:
+                if now_on:
+                    ensure_awake_file()
+                else:
+                    awake_off("service")
         log("toggle: running %s -> %s" % (on, now_on))
 
-    def toggle_awake():
-        nonlocal msg, msg_until
-        st_ns = toggle_nosleep()
-        msg = T("防休眠已开启（合盖不断连）", "Awake ON (lid-safe)") if st_ns else T("防休眠已关闭", "Awake OFF")
-        msg_until = time.time() + 3
+    def handle_tap(wid, lx, ly, now):
+        """触摸/鼠标点击：按窗口和逻辑坐标（640×480）分发。"""
+        nonlocal modal, cancel_arm_until, done
+        if modal and wid == top_wid:     # 弹窗只在上屏，只有上屏触摸会先关弹窗
+            if 200 <= lx <= 440 and 296 <= ly <= 344:
+                modal = None
+                note_activity(now)
+            return
+        note_activity(now)
+        if dual and wid == bottom_wid:
+            vm, vh = hud_view(now)
+            hs = vh.get("state", "idle") if vm == "xfer" else "idle"
+            if vm == "xfer" and hs in ("run", "paused") and 282 <= ly <= 340:
+                if 44 <= lx <= 312:
+                    if hs == "paused":
+                        perform_hud("resume")
+                    else:
+                        perform_hud("pause")
+                    cancel_arm_until = 0.0
+                elif 328 <= lx <= 596:
+                    if now < cancel_arm_until:
+                        perform_hud("cancel")
+                    else:
+                        cancel_arm_until = now + 4.0
+                        set_toast("再点一次「取消传输」确认", 3.5)
+            return
+        if (dual and wid == top_wid) or (not dual and wid == top_wid):
+            if 400 <= ly <= 448:
+                if 44 <= lx <= 220:
+                    toggle_service()
+                elif 232 <= lx <= 408:
+                    awake_toggle()
+                elif 420 <= lx <= 596:
+                    done = True
+
+    def dismiss_or_act_key(action, now):
+        """键盘/手柄按键：弹窗打开时任意键先关弹窗；否则执行 A/Y/B。"""
+        nonlocal modal, done
+        note_activity(now)
+        if modal:
+            modal = None
+            return
+        if action == "A":
+            toggle_service()
+        elif action == "Y":
+            awake_toggle()
+        elif action == "B":
+            done = True
+
+    done = False
+    last_poll = 0.0
+    last_sig = None
+    last_draw = 0.0
+    last_ensure = 0.0
+    reap_ts = 0.0
+
+    # 每次打开掌机端菜单都默认开启服务：没在跑就自动拉起（不用先按 A）
+    if not state_on:
+        log("打开菜单自动开服务：服务未运行，正在拉起…")
+        set_toast("正在启动服务…", 20.0)
         draw_all()
+        control(True)
+        state_on = running()
+        if state_on:
+            set_toast("服务已启动", 3.0)
+            if awake_on:
+                ensure_awake_file()
+        else:
+            set_toast("服务启动失败，请看 menu.log", 5.0)
+        log("打开菜单自动开服务：running=%s" % state_on)
 
     try:
         while not done:
-            if time.time() - start_ts > 30:
-                log("timeout, auto exit")
-                break
+            now = time.time()
             while sdl2.SDL_PollEvent(event):
-                if event.type == sdl2.SDL_QUIT:
+                et = event.type
+                now = time.time()
+                if et == sdl2.SDL_QUIT:
                     done = True
-                elif event.type == sdl2.SDL_JOYBUTTONDOWN:
+                elif et == sdl2.SDL_JOYBUTTONDOWN:
                     b = event.jbutton.button
                     log("joy button %d" % b)
-                    if b == BTN_A:
-                        toggle()
+                    if modal:
+                        dismiss_or_act_key("", now)
+                    elif b == BTN_A:
+                        dismiss_or_act_key("A", now)
                     elif b == BTN_Y:
-                        toggle_awake()
+                        dismiss_or_act_key("Y", now)
                     elif b == BTN_B:
-                        done = True
-                    start_ts = time.time()
-                elif event.type == sdl2.SDL_KEYDOWN:
+                        dismiss_or_act_key("B", now)
+                    else:
+                        note_activity(now)
+                elif et == sdl2.SDL_KEYDOWN:
                     k = event.key.keysym.sym
-                    if k in (sdl2.SDLK_RETURN, sdl2.SDLK_SPACE):
-                        toggle()
+                    if modal:
+                        dismiss_or_act_key("", now)
+                    elif k in (sdl2.SDLK_RETURN, sdl2.SDLK_SPACE):
+                        dismiss_or_act_key("A", now)
                     elif k == sdl2.SDLK_y:
-                        toggle_awake()
+                        dismiss_or_act_key("Y", now)
                     elif k == sdl2.SDLK_ESCAPE:
-                        done = True
-                    start_ts = time.time()
-                elif event.type == sdl2.SDL_MOUSEBUTTONDOWN:
-                    # RG DS 是触摸屏；上屏三个按钮的命中区和画出来的卡片一致。
-                    if event.button.windowID == top_wid:
-                        lx = int(event.button.x * 640.0 / view_w)
-                        ly = int(event.button.y * 480.0 / view_h)
-                        if 386 <= ly <= 438:
-                            if 44 <= lx <= 220:
-                                toggle()
-                            elif 232 <= lx <= 408:
-                                toggle_awake()
-                            elif 420 <= lx <= 596:
-                                done = True
-                    start_ts = time.time()
-            now = time.time()
-            if now - last_draw > 0.5:
-                draw_all(); last_draw = now
-            sdl2.SDL_Delay(40)
+                        dismiss_or_act_key("B", now)
+                    else:
+                        note_activity(now)
+                elif et == sdl2.SDL_MOUSEBUTTONDOWN and event.button.button == 1:
+                    # 触摸屏（下屏）按下会被 SDL 同时派发成鼠标按键事件，坐标是窗口像素
+                    lx = int(event.button.x * 640.0 / (view_w or 640))
+                    ly = int(event.button.y * 480.0 / (view_h or 480))
+                    lx = max(0, min(639, lx))
+                    ly = max(0, min(479, ly))
+                    handle_tap(event.button.windowID, lx, ly, now)
+
+            # 每 0.35 秒：查服务、拉 HUD、维护防休眠倒计时、刷新地址
+            if now - last_poll >= 0.25:
+                last_poll = now
+                prev_on = state_on
+                state_on = running()
+                if state_on:
+                    refresh_hud(now)
+                elif refresh_hud(now):
+                    state_on = True          # 端口探测偶发超时，HUD 接口能通说明服务还在
+                elif prev_on and hud_active is not None and now - hud_active_ts < 1.0:
+                    state_on = True          # 传输刚还在、两种探测都落空：再等一轮，别闪回时钟
+                else:
+                    hud = {}
+                    hud_active = None
+                    hud_active_ts = 0.0
+                    done_key = None
+                if now - addrs_ts > 5.0:
+                    addrs_ts = now
+                    addrs_cache = ips()
+                if now - batt_ts > 5.0:
+                    batt_ts = now
+                    batt = battery_info()
+                if _awake is not None and now - reap_ts > 5.0:
+                    reap_ts = now
+                    try:
+                        _awake.reap()
+                    except Exception:
+                        pass
+                if awake_on:
+                    if not nosleep_on():
+                        awake_off("stopped")
+                    elif now - awake_last >= AW_IDLE:
+                        awake_off("idle")
+                    elif state_on and now - last_ensure > 5.0:
+                        last_ensure = now
+                        ensure_awake_file()
+
+            # 只在画面内容变化时重画（时钟每秒、进度每 0.35 秒），外加 1 秒兜底
+            hs = hud.get("state", "idle") if isinstance(hud, dict) else "idle"
+            dn = hud.get("done") if isinstance(hud, dict) else None
+            vm, _vh = hud_view(now)
+            sig = (
+                time.strftime("%H:%M:%S", time.localtime(now)),
+                state_on, awake_on,
+                int(awake_last + AW_IDLE - now) if awake_on else -1,
+                modal, hs, vm,
+                (int(round(float(hud.get("pct", 0)))),
+                 int(round(float(hud.get("tpct", hud.get("pct", 0))))),
+                 int(hud.get("have", 0)),
+                 int(float(hud.get("speed", 0)) // 65536), hud.get("name", ""),
+                 bool(hud.get("browser")), hud.get("runs", 0),
+                 hud.get("kind"), hud.get("op"), hud.get("dir"),
+                 hud.get("batch_i"), hud.get("batch_total")) if hs in ("run", "paused") else None,
+                (dn.get("name"), dn.get("size")) if dn else None,
+                toast_text if now < toast_until else "",
+                now < cancel_arm_until,
+                tuple(addrs_cache),
+                (batt.get("ok"), batt.get("pct"), batt.get("status")),
+            )
+            if sig != last_sig or now - last_draw > 1.0:
+                last_sig = sig
+                last_draw = now
+                draw_all()
+            sdl2.SDL_Delay(30)
     finally:
+        if _awake is not None:
+            try:
+                _awake.release(NOSLEEP_OWNER)
+            except Exception:
+                pass
+        elif awake_on:
+            _clear_nosleep()
+        if awake_on:
+            log("menu exit: sleep guard released")
         if joy:
             sdl2.SDL_JoystickClose(joy)
         for r in renderers:
@@ -683,8 +1343,14 @@ def main():
             sdl2.SDL_DestroyRenderer(renderer.renderer)
         if win is not None:
             sdl2.SDL_DestroyWindow(win.window)
-        ttf.TTF_CloseFont(fbig); ttf.TTF_CloseFont(fmed); ttf.TTF_CloseFont(fsmall)
-        ttf.TTF_Quit(); sdl2.SDL_Quit()
+        for f in (fbig, fmed, fsmall, fclock, fbrand, facg):
+            if f:
+                try:
+                    ttf.TTF_CloseFont(f)
+                except Exception:
+                    pass
+        ttf.TTF_Quit()
+        sdl2.SDL_Quit()
         log("menu exited (dual=%s)" % dual)
     return 0
 

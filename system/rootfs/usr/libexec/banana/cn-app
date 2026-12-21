@@ -17,10 +17,10 @@ LIB = USR / "libexec/banana"
 SHARE = USR / "share/banana"
 CONF = DATA / "banana"
 TILES = DATA / "store/tiles"
-BFM = DATA / "store/apps/bananafilemanager"
+CFM = DATA / "store/apps/cananafilemanager"
 APPS = {
     "netboost": ("NetBoost", "网络加速与代理", "手柄录入局域网代理 IP/端口 + 镜像与 GitHub 测速"),
-    "filemanager": ("BananaFileManager", "无线文件传输", "手机扫码上传 + 防休眠"),
+    "filemanager": ("CananaFileManager", "无线文件传输", "中文无线传文件 + 封面管理 + 商店管理 + 防休眠"),
     "syncthing": ("Syncthing", "Syncthing 同步", "跨设备同步 /data/saves 游戏存档"),
     "linksave": ("LinkSave", "LinkSave 同步", "WebDAV 游戏内存档同步（与家庭服务器互斥）"),
     "bezelswitch": ("BezelSwitch", "GBA DS 遮罩", "8 套 1024×768 GBA DS 边框遮罩实时切换"),
@@ -93,12 +93,12 @@ def transaction():
 
 
 def old_file_tile():
-    return f"#!/bin/sh\nexport BFM_DIR={BFM}\nexec python3 {BFM}/menu.py\n".encode()
+    return f"#!/bin/sh\nexport CFM_DIR={CFM}\nexec python3 {CFM}/menu.py\n".encode()
 
 
 def launcher(app):
     if app == "filemanager":
-        return f"#!/bin/sh\nexec sh {BFM}/launch.sh\n".encode()
+        return f"#!/bin/sh\nexec sh {CFM}/launch.sh\n".encode()
     return f"#!/bin/sh\nexec {LIB}/run-{app}\n".encode()
 
 
@@ -107,19 +107,19 @@ def managed_tile(app, script):
 
 
 def filemanager(change):
-    version = (read(BFM / "VERSION") or b"").strip()
+    version = (read(CFM / "VERSION") or b"").strip()
     if version and (not re.fullmatch(rb"\d+(\.\d+)*", version)
-                    or tuple(map(int, version.split(b"."))) > (2, 3)):
-        if not (BFM / "menu.py").is_file():
+                    or tuple(map(int, version.split(b"."))) > (1, 0, 10)):
+        if not (CFM / "menu.py").is_file():
             raise ValueError("incomplete Store installation")
-        return launcher("filemanager") if (BFM / "launch.sh").is_file() else old_file_tile()
+        return launcher("filemanager") if (CFM / "launch.sh").is_file() else old_file_tile()
     src = SHARE / "filemanager"
-    for name in ("VERSION", "launch.sh", "menu.py", "BananaFileManager.py", "start.sh", "stop.sh"):
+    for name in ("VERSION", "launch.sh", "menu.py", "CananaFileManager.py", "start.sh", "stop.sh"):
         if not (src / name).is_file():
             raise FileNotFoundError(name)
     for path in src.rglob("*"):
         if path.is_file():
-            dst = BFM / path.relative_to(src)
+            dst = CFM / path.relative_to(src)
             if path.parent.name == "cert" and dst.exists():
                 continue
             change(dst, path.read_bytes(), 0o755 if path.suffix == ".sh" else 0o644)
@@ -133,8 +133,8 @@ def stop_owned(app):
             subprocess.run(["sh", SHARE / "syncthing/stop.sh"], check=True)
         return
     elif app == "filemanager":
-        pidfile = BFM / "BananaFileManager.pid"
-        program = BFM / "BananaFileManager.py"
+        pidfile = CFM / "CananaFileManager.pid"
+        program = CFM / "CananaFileManager.py"
     else:
         return
     raw = (read(pidfile) or b"").strip()

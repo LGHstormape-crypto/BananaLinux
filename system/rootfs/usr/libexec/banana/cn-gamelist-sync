@@ -71,7 +71,7 @@ def main():
 
     # Remove any existing matching entry
     paths = {rel_path, tile}
-    if "--remove-old-filemanager" in sys.argv and tile == "BananaFileManager.sh":
+    if "--remove-old-filemanager" in sys.argv and tile == "CananaFileManager.sh":
         paths.update(("./FileManager.sh", "FileManager.sh"))
     for g in list(root.findall("game")):
         p = g.find("path")

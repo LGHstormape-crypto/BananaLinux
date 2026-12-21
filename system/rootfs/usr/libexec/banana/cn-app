@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Manage only the launchers shipped by the CN wizard. Each app commits independently."""
+import json
 import os
 import re
 import shutil
@@ -102,8 +103,27 @@ def launcher(app):
     return f"#!/bin/sh\nexec {LIB}/run-{app}\n".encode()
 
 
+def store_tile(name, folder):
+    return (f"#!/bin/sh\n# {name}, from the Store (written by rocknixds-store: an install or an update writes it again)\n"
+            f"""exec '{folder}/launch.sh' "$@"\n""").encode()
+
+
+def legacy_tiles():
+    # Only retire exact historical launchers. Leave the old package and private data intact.
+    folder = DATA / "store/apps/bananafilemanager"
+    if read(TILES / "FileManager.sh") == LEGACY_FILE:
+        yield "FileManager.sh", "--remove-old-filemanager"
+    if read(TILES / "BananaFileManager.sh") in (
+        f"#!/bin/sh\nexec sh {folder}/launch.sh\n".encode(),
+        f"#!/bin/sh\nexport BFM_DIR={folder}\nexec python3 {folder}/menu.py\n".encode(),
+        store_tile("BananaFileManager", folder),
+    ):
+        yield "BananaFileManager.sh", "--remove-bfm"
+
+
 def managed_tile(app, script):
-    return script == launcher(app) or (app == "filemanager" and script == old_file_tile())
+    return script == launcher(app) or (app == "filemanager" and script in (
+        old_file_tile(), store_tile("CananaFileManager", CFM)))
 
 
 def filemanager(change):
@@ -133,10 +153,15 @@ def stop_owned(app):
             subprocess.run(["sh", SHARE / "syncthing/stop.sh"], check=True)
         return
     elif app == "filemanager":
-        pidfile = CFM / "CananaFileManager.pid"
-        program = CFM / "CananaFileManager.py"
-    else:
-        return
+        stop_manager(CFM, "CananaFileManager")
+
+
+def stop_manager(folder, name):
+    for state in (folder / "data", folder):
+        stop_pid(state / (name + ".pid"), folder / (name + ".py"))
+
+
+def stop_pid(pidfile, program):
     raw = (read(pidfile) or b"").strip()
     if not raw.isdigit() or int(raw) <= 1:
         return
@@ -160,6 +185,31 @@ def stop_owned(app):
 LEGACY_FILE = b"#!/bin/sh\nexec /usr/libexec/banana/run-filemanager\n"
 
 
+@contextmanager
+def archive_bfm(enabled):
+    # The web store lists every directory under store/apps, even without a tile.
+    folder = DATA / "store/apps/bananafilemanager"
+    if not enabled or folder.is_symlink() or not (folder / "BananaFileManager.py").is_file():
+        yield
+        return
+    for base in (TILES, DATA / "roms/ports"):
+        for path in base.glob("*.sh"):
+            if path.is_file() and b"bananafilemanager" in (read(path) or b"").lower():
+                yield  # another launcher still uses this installation
+                return
+    backups = DATA / "store/backup"
+    backups.mkdir(parents=True, exist_ok=True)
+    backup = backups / "bananafilemanager"
+    if backup.exists() or backup.is_symlink():
+        backup = backups / f"bananafilemanager-{time.time_ns()}"
+    folder.rename(backup)
+    try:
+        yield
+    except Exception:
+        backup.rename(folder)
+        raise
+
+
 def tile(app, install, change):
     name, title, desc = APPS[app]
     path = TILES / (name + ".sh")
@@ -169,8 +219,7 @@ def tile(app, install, change):
         if install:
             return  # Keep a Store/custom launcher intact.
         raise ValueError("external launcher")
-    legacy = TILES / "FileManager.sh"
-    migrate = app == "filemanager" and read(legacy) == LEGACY_FILE
+    migrate = list(legacy_tiles()) if app == "filemanager" else []
     if not install and old is None and not migrate:
         return
     args = ["del", path.name]
@@ -185,9 +234,11 @@ def tile(app, install, change):
     else:
         stop_owned(app)
     change(path, script if install else None, 0o755)
-    if migrate:
-        change(legacy, None)
-        args += ["--remove-old-filemanager"]
+    for filename, flag in migrate:
+        if filename == "BananaFileManager.sh":
+            stop_manager(DATA / "store/apps/bananafilemanager", "BananaFileManager")
+        change(TILES / filename, None)
+        args.append(flag)
     if install:
         # Remove only known wrappers. Leave similarly named user scripts alone.
         ports = DATA / "roms/ports"
@@ -195,7 +246,8 @@ def tile(app, install, change):
         if managed_tile(app, read(port)):
             change(port, None)
     # Last fallible operation: cn-gamelist-sync publishes XML by atomic rename.
-    subprocess.run([LIB / "cn-gamelist-sync", *args], check=True)
+    with archive_bfm("--remove-bfm" in args):
+        subprocess.run([LIB / "cn-gamelist-sync", *args], check=True)
 
 
 RUN = "/usr/libexec/banana/run-retroarch onsyuri"
@@ -515,11 +567,30 @@ def status():
         script = read(TILES / (name + ".sh"))
         if script is not None:
             print(app, "managed" if managed_tile(app, script) else "external")
-        elif app == "filemanager" and read(TILES / "FileManager.sh") == LEGACY_FILE:
+        elif app == "filemanager" and any(legacy_tiles()):
             print(app, "managed")
     section = SECTION.search((read(CONF / "systems.conf") or b"").decode())
     if section:
         print("onscripter", "managed" if owned_section(section.group()) else "external")
+
+
+def migrate_catalog():
+    # Both store frontends share this cache. Refresh is manual on China Edition.
+    cache = DATA / "store/data/catalog.json"
+    try:
+        cached = json.loads(read(cache) or b"{}")
+    except ValueError:
+        cached = {}
+    apps = cached.get("apps") if isinstance(cached, dict) else None
+    if isinstance(apps, list):
+        ids = {a.get("id") for a in apps if isinstance(a, dict)}
+        if "cananafilemanager" in ids and "bananafilemanager" not in ids:
+            return
+    packaged = SHARE / "apps/store/catalog.json"
+    catalog = json.loads(packaged.read_bytes())
+    catalog["_from"] = packaged.as_uri()
+    with transaction() as change:
+        change(cache, json.dumps(catalog, ensure_ascii=False).encode())
 
 
 def done():
@@ -531,6 +602,8 @@ def done():
 
 
 def main(action, app=None):
+    if action == "migrate-catalog":
+        return migrate_catalog()
     if action == "migrate-ons":
         return migrate_ons()
     if action == "status":

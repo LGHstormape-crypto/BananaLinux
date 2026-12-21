@@ -17,11 +17,12 @@ if [ -r /usr/share/banana/net-boost/lib.sh ] && [ -r /data/banana/net.conf ]; th
     _p=$(proxy_url); [ -n "$_p" ] && proxy_ok && export https_proxy="$_p" HTTPS_PROXY="$_p"
 fi
 if [ -z "$RNDS_STORE_MAIN_CATALOG" ]; then
-    _cat="https://raw.githubusercontent.com/Bananalinux/BananaLinux/main/store/catalog.json"
+    _cat="https://raw.githubusercontent.com/zjz1012/BananaLinux/china-edition/store/catalog.json"
+    export RNDS_STORE_MAIN_CATALOG="$_cat"
     for _m in https://ghfast.top https://gh-proxy.com https://ghproxy.net https://mirror.ghproxy.com; do
         if curl -fsI --connect-timeout 2 --max-time 3 "${_m}/${_cat}" >/dev/null 2>&1; then
             export RNDS_STORE_MAIN_CATALOG="${_m}/${_cat}"
-            export RNDS_STORE_RAW="${_m}/https://raw.githubusercontent.com/Bananalinux/BananaLinux"
+            export RNDS_STORE_RAW="${_m}/https://raw.githubusercontent.com/zjz1012/BananaLinux"
             export RNDS_STORE_DOWNLOAD="${_m}/https://github.com/{repo}/releases/download/{tag}/{asset}"
             break
         fi

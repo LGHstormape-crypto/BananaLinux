@@ -182,6 +182,91 @@ class Card(unittest.TestCase):
         self.main("add", "filemanager")
         self.assertEqual((cfm / "menu.py").read_text(), "newer")
 
+    def test_bfm_upgrade(self):
+        old = self.tiles / "BananaFileManager.sh"
+        folder = self.data / "store/apps/bananafilemanager"
+        folder.mkdir(parents=True)
+        (folder / "BananaFileManager.py").touch()
+        (folder / "private").write_text("keep")
+        old.write_text(f"#!/bin/sh\nexec sh {folder}/launch.sh\n")
+        self.xml.write_text("<gameList><game><path>./BananaFileManager.sh</path></game></gameList>")
+        with patch("builtins.print") as output:
+            self.main("status")
+            output.assert_any_call("filemanager", "managed")
+        self.main("add", "filemanager")
+        self.main("add", "filemanager")
+        self.assertFalse(old.exists())
+        self.assertFalse(folder.exists())
+        self.assertEqual((self.data / "store/backup/bananafilemanager/private").read_text(), "keep")
+        self.assertEqual([p.text for p in ET.parse(self.xml).findall("game/path")], ["./CananaFileManager.sh"])
+
+    def test_bfm_store_and_custom(self):
+        old = self.tiles / "BananaFileManager.sh"
+        old.write_bytes(self.g["store_tile"]("BananaFileManager", self.data / "store/apps/bananafilemanager"))
+        custom = self.tiles / "FileManager.sh"
+        custom.write_text("custom")
+        cfm = self.g["CFM"]
+        cfm.mkdir(parents=True)
+        for name, value in (("VERSION", "1.0.11"), ("menu.py", "newer"), ("launch.sh", "newer")):
+            (cfm / name).write_text(value)
+        (self.tiles / "CananaFileManager.sh").write_bytes(self.g["store_tile"]("CananaFileManager", cfm))
+        self.main("add", "filemanager")
+        self.assertFalse(old.exists())
+        self.assertEqual(custom.read_text(), "custom")
+        self.assertEqual((cfm / "menu.py").read_text(), "newer")
+        old.write_text("custom")
+        self.main("del", "filemanager")
+        self.assertEqual(old.read_text(), "custom")
+
+    def test_bfm_rollback(self):
+        old = self.tiles / "BananaFileManager.sh"
+        folder = self.data / "store/apps/bananafilemanager"
+        script = f"#!/bin/sh\nexport BFM_DIR={folder}\nexec python3 {folder}/menu.py\n"
+        folder.mkdir(parents=True)
+        (folder / "BananaFileManager.py").touch()
+        old.write_text(script)
+        self.xml.write_text("<broken>")
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.main("add", "filemanager")
+        self.assertEqual(old.read_text(), script)
+        self.assertTrue((folder / "BananaFileManager.py").is_file())
+        self.assertFalse((self.tiles / "CananaFileManager.sh").exists())
+
+    def test_manager_stop(self):
+        self.main("add", "filemanager")
+        folder = self.g["CFM"]
+        (folder / "data").mkdir()
+        pidfile = folder / "data/CananaFileManager.pid"
+        pidfile.write_text("99999")
+        (folder / "CananaFileManager.pid").write_text("99998")
+        original = self.g["read"]
+        cmd = [b"python3\0" + os.fsencode(folder / "CananaFileManager.py") + b"\0--daemon\0", b""]
+        def read(p):
+            if str(p) == "/proc/99999/cmdline":
+                return cmd.pop(0)
+            if str(p) == "/proc/99998/cmdline":
+                return b"python3\0unrelated.py\0"
+            return original(p)
+        with patch.dict(self.g, read=read), patch("os.kill") as kill:
+            self.main("del", "filemanager")
+            kill.assert_called_once_with(99999, self.g["signal"].SIGTERM)
+        self.assertFalse(pidfile.exists())
+
+    def test_cn_catalog_upgrade(self):
+        cache = self.data / "store/data/catalog.json"
+        cache.parent.mkdir(parents=True)
+        cache.write_text('{"apps":[{"id":"bananafilemanager"}]}')
+        packaged = self.share / "apps/store/catalog.json"
+        packaged.parent.mkdir(parents=True)
+        packaged.write_text('{"apps":[{"id":"cananafilemanager"}]}')
+        self.main("migrate-catalog")
+        self.assertIn("cananafilemanager", cache.read_text())
+        self.assertNotIn("bananafilemanager", cache.read_text())
+        fresh = '{"apps":[{"id":"cananafilemanager"},{"id":"new"}]}'
+        cache.write_text(fresh)
+        self.main("migrate-catalog")
+        self.assertEqual(cache.read_text(), fresh)
+
     def test_cfm_dual_screen_upgrade(self):
         cfm = self.g["CFM"]
         tile = self.tiles / "CananaFileManager.sh"

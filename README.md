@@ -12,7 +12,7 @@
 
 | 分类 | 适用人群 | 包含内容 | 下载入口 |
 | :--- | :--- | :--- | :--- |
-| **【中国区特供】** | **推荐大多数国内玩家** | 基于 **v0.8.0**，内置中文 ROM 封面刮削、拼音输入法、NetBoost 网络自检与代理、BananaFileManager 扫码传文件、BezelSwitch 遮罩、ONScripter、Syncthing / LinkSave、NDS 双 4xLCD 着色器、Döda Kvarter 默认中文 | [v0.8.0-bananaosCN（Latest · 支持在线 OTA）](https://github.com/zjz1012/BananaLinux/releases/tag/v0.8.0-bananaosCN)（`.img.gz` 与 `.update.tar`） |
+| **【中国区特供】** | **推荐大多数国内玩家** | 基于 **v0.8.0**，内置中文 ROM 封面刮削、拼音输入法、NetBoost 网络自检与代理、CananaFileManager 扫码传文件、BezelSwitch 遮罩、ONScripter、Syncthing / LinkSave、NDS 双 4xLCD 着色器、Döda Kvarter 默认中文 | [v0.8.0-bananaosCN（Latest · 支持在线 OTA）](https://github.com/zjz1012/BananaLinux/releases/tag/v0.8.0-bananaosCN)（`.img.gz` 与 `.update.tar`） |
 | **【纯净汉化】** | 仅需官方原版 + 完整中文 | 同步官方 **v0.8.0** 原版功能，仅合入完整简/繁双中文翻译 | [v0.8.0-zh.1](https://github.com/zjz1012/BananaLinux/releases/tag/v0.8.0-zh.1)（`.img.gz` 完整镜像与 `.update.tar` 升级包） |
 | **【增强外挂】** | 使用官方系统、按需加装功能 | 零系统分区改动，解压到 TF 卡即用（PortMaster 加速 / 32 位兼容 / Syncthing / 拼音输入法 / LinkSave / NDS 暖色与原色着色器 / PC 管理器） | [extras-v1](https://github.com/zjz1012/BananaLinux/releases/tag/extras-v1) |
 
@@ -32,7 +32,7 @@
 ## 当前更新内容（v0.8.0）
 
 - **中国区特供版 [`v0.8.0-bananaosCN`](https://github.com/zjz1012/BananaLinux/releases/tag/v0.8.0-bananaosCN) 正式发布（支持旧版中国区特供在线 OTA 升级）**：
-  - 新增 4 款内置「应用（Apps）」：**NetBoost**（掌机端手柄录入局域网代理 IP/端口 + 镜像/直连测速）、**BananaFileManager v2.3**（像素卡片界面 + 手机扫码传文件 + `Y` 键防休眠 + 网页智能传游戏）、**BezelSwitch**（8 套 1024×768 GBA DS 遮罩轻量化版）、**ONScripter Yuri v2.0.0**（ONS 模拟器）；
+  - 新增 4 款内置「应用（Apps）」：**NetBoost**（掌机端手柄录入局域网代理 IP/端口 + 镜像/直连测速）、**CananaFileManager v1.0.10**（像素卡片界面 + 手机扫码传文件 + `Y` 键防休眠 + 网页智能传游戏）、**BezelSwitch**（8 套 1024×768 GBA DS 遮罩轻量化版）、**ONScripter Yuri v2.0.0**（ONS 模拟器）；
   - 新增 **NDS 原色 4 倍子像素着色器**（`4xlcd-subpixel-original`，作者：LQ），与暖色版一同预置到存储卡；
   - **Döda Kvarter** 内置完整简体中文且首次启动默认中文；
   - 修复 **Syncthing / LinkSave / NetBoost** 的 RG DS 任天堂布局 A/B 键值映射，完整保留中文 ROM 封面自动刮削、内置拼音输入法、商店与 PortMaster 镜像加速及国内区 OTA。
@@ -42,7 +42,7 @@
 
 - **视觉与交互大改**：全套 64×64 等距像素风图标、首页重排（最近游玩置顶、应用统一归入「Apps」）、日期格式设置、双屏色彩调节、PSP / 街机专属面板；
 - **平台与核心大扩容**：新增 **21 个主机/掌机平台 + 30 个 RetroArch 核心**（DOS、Amstrad CPC、Atari 8-bit、TIC-80、Arduboy、PCE、WS/WSC、NGP 等）；优化 EasyPSP / EasyCast 与 PokeDaisy 下屏触控；
-- **商店上新**：内置最新商店目录（含 **Qmunana 1.2.0**、**Manganana**、**BananaFileManager**、**BananaBrowser**、**Peel 3DS 0.1.4** 等）；
+- **商店上新**：内置最新商店目录（含 **Qmunana 1.2.0**、**Manganana**、**CananaFileManager**、**BananaBrowser**、**Peel 3DS 0.1.4** 等）；
 - **硬件与功耗优化**：RG DS Plus 深度休眠降功耗、安卓风格平滑电量百分比（不跳电）、RG DS 陀螺仪驱动与右摇杆修复、PortMaster 下屏自动点亮背光与 `libSDL2_net` 支持、原生自定义 `update_repo` 更新源。
 
 ## 可选增强外挂（中国区社区适配）
@@ -62,7 +62,9 @@
 - **GBAds 遮罩切换器（轻量化优化版）**（原开发者：**香香猛男**，实现与优化：**Zhimiao**，适用 RG DS Plus，已内置于中国区特供版）：[bezelswitch-addon.zip](https://github.com/zjz1012/BananaLinux/releases/download/extras-v1/bezelswitch-addon.zip)（内置 8 套 1024×768 GBA DS 边框遮罩与实时预览界面，瘦身至 4.1 MB，解压至 TF 卡根目录后在「应用」栏打开）；
 - **DraStic / SuperDrastic 中文补丁包**（作者：**xboo1985**，适用 BananaOS 0.7.0）：[xboo1985/DraStic_CN_BananaOS](https://github.com/xboo1985/DraStic_CN_BananaOS)（菜单、选项、按键页与金手指名称全中文，带六档倍速，支持一键安装与一键还原）；
 - **Banana Player 简体中文汉化补丁**（作者：**xboo1985**）：[xboo1985/banana-player-zh](https://github.com/xboo1985/banana-player-zh)（双屏媒体播放器 Banana Player 的简体中文汉化，含 576 条词条表与预编译 aarch64 二进制）；
-- **BananaFileManager 浏览器文件服务器**（作者：**LQ / acggxx**）：[acggxx/BananaFileManager](https://github.com/acggxx/BananaFileManager)（纯 Python 3 零依赖单文件，同 Wi-Fi 下通过浏览器 `http://IP:8080/` 无线传文件，支持双卡目录、断点续传与打包下载）。
+- **[CananaFileManager 中文文件管理器](https://github.com/acggxx/CananaFileManager)**（acggxx）支持扫码传文件、封面管理、商店管理和防休眠。同一局域网可访问 `http://掌机IP:8081/` 或 `https://掌机IP:8444/`。
+
+  旧版用户升级后，在中国区应用管理中勾选 CananaFileManager 并应用。系统会移除识别出的旧版入口，将不再被其他入口使用的旧版程序和数据备份到 `/data/store/backup/bananafilemanager`（重名时追加时间戳），保留自定义脚本。新版使用独立的数据目录。商店可按 START 刷新。
 
 ## 问题反馈与协作
 

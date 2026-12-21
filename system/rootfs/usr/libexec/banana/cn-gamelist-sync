@@ -73,6 +73,8 @@ def main():
     paths = {rel_path, tile}
     if "--remove-old-filemanager" in sys.argv and tile == "CananaFileManager.sh":
         paths.update(("./FileManager.sh", "FileManager.sh"))
+    if "--remove-bfm" in sys.argv and tile == "CananaFileManager.sh":
+        paths.update(("./BananaFileManager.sh", "BananaFileManager.sh"))
     for g in list(root.findall("game")):
         p = g.find("path")
         if tile == "BezelSwitch.sh" and stale_bezel(g):

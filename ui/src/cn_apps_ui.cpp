@@ -313,7 +313,7 @@ int main(int argc, char **argv) {
 
     if (!loadState(apps)) return 1;
     bool anyInstalled = std::any_of(apps.begin(), apps.end(), [](const AppEntry &a) { return a.installed; });
-    // Fresh install default: pre-check NetBoost & BananaFileManager
+    // Fresh install default: pre-check NetBoost & CananaFileManager
     if (!anyInstalled && readFileTrim("/data/banana/.cn-apps-rev").empty()) {
         apps[0].checked = true;
         apps[1].checked = true;

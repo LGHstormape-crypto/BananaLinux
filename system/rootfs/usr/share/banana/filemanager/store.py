@@ -192,6 +192,51 @@ def _load_catalog():
     return {"apps": []}
 
 
+def _zh_cache():
+    key = hashlib.sha256(DEFAULT_CATALOG_URL.encode("utf-8")).hexdigest()[:16]
+    return os.path.join(CACHE_DIR, "catalog.zh-CN-" + key + ".json")
+
+
+def _zh_data(raw):
+    try:
+        data = json.loads(raw)
+    except (ValueError, TypeError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    result = {}
+    for ident, row in data.items():
+        if isinstance(row, dict):
+            fields = {k: row[k].strip() for k in ("summary", "description", "genre")
+                      if isinstance(row.get(k), str) and row[k].strip()}
+            if fields:
+                result[ident] = fields
+    return result
+
+
+def _refresh_zh():
+    # Optional presentation metadata. Never use this file for installation.
+    raw = _fetch(_raw_url("catalog.zh-CN.json"), timeout=5, limit=512 << 10)
+    if raw and _zh_data(raw):
+        _cache_write(_zh_cache(), raw)
+
+
+def _store_zh():
+    result = {}
+    paths = [_zh_cache()]
+    if not os.environ.get("CFM_STORE_CATALOG_URL"):
+        paths.insert(0, os.path.join(os.path.dirname(PACKAGED_CATALOG), "catalog.zh-CN.json"))
+    for path in paths:
+        try:
+            with open(path, "rb") as f:
+                data = _zh_data(f.read(512 << 10))
+        except OSError:
+            continue
+        for ident, fields in data.items():
+            result.setdefault(ident, {}).update(fields)
+    return result
+
+
 def _catalog_map():
     return {a.get("id"): a for a in _load_catalog().get("apps", []) if isinstance(a, dict) and a.get("id")}
 
@@ -1142,6 +1187,7 @@ def _job_worker_main(action, cmd, ident="", cancel_evt=None):
     if action == "refresh":
         if saw_ok and rc == 0:
             kept = _restore_latest(old_latest)
+            _refresh_zh()
             if kept:
                 _job_add_step("info", "已保留 %d 个应用的本地缓存版本（这次没能连上 GitHub 检查它们）" % kept)
             _job_finish("done", "商店目录已刷新")
@@ -1361,20 +1407,23 @@ def api_list():
     cli = _find_cli()
     cmap = _catalog_map()
     apps, descs, notes, stamp, err = _cli_list()
+    translations = _store_zh()
     out_apps = []
     if apps is not None:
         for a in apps:
             c = cmap.get(a["id"], {})
+            zh = translations.get(a["id"], {})
             req = c.get("requires") or {}
             size = a.get("size") or 0
             out_apps.append({
                 "id": a["id"], "name": a["name"], "kind": a.get("kind", "app"),
-                "developer": a.get("developer", ""), "genre": a.get("genre", ""),
+                "developer": a.get("developer", ""), "genre": zh.get("genre") or a.get("genre", ""),
                 "players": a.get("players", ""),
                 "have": a.get("have", ""), "new": a.get("new", ""),
                 "state": a.get("state", ""), "state_zh": _state_zh(a),
                 "size": size, "size_text": _human(size),
-                "summary": a.get("summary", ""), "desc": descs.get(a["id"], c.get("description", "")),
+                "summary": zh.get("summary") or a.get("summary") or c.get("summary", ""),
+                "desc": zh.get("description") or descs.get(a["id"]) or c.get("description", ""),
                 "notes": notes.get(a["id"], ""), "accent": a.get("accent", ""),
                 "builtin": bool(c.get("builtin")),
                 "devices": c.get("devices") or [],

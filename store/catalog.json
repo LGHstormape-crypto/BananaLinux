@@ -56,6 +56,52 @@
    }
   },
     {
+      "id": "savedeck",
+      "name": "SaveDeck",
+      "tile": "SaveDeck",
+      "kind": "app",
+      "developer": "dvai",
+      "genre": "工具",
+      "players": "1",
+      "releasedate": "20261221T150856",
+      "accent": "#009dad",
+      "summary": "SaveDeck 是一款跨平台掌机前端，支持游戏库管理、游戏封面与简介自动补全、存档云同步及安卓端存档互通。",
+      "description": "SaveDeck 为 Linux 掌机提供统一的游戏库管理与存档同步服务，针对双屏掌机进行界面及交互适配。\n\n主要功能\n游戏库管理：集中管理多个游戏平台的游戏，支持游戏浏览与启动。\n游戏信息补全：自动匹配并获取游戏封面、游戏简介等信息。\n存档云同步：支持游戏存档的云端备份、同步与恢复。\n跨平台存档互通：使用同一 SaveDeck 账号，可在 Linux 掌机与安卓设备之间同步游戏存档。\n双屏适配：上屏展示游戏封面及详细信息，下屏提供游戏列表与交互操作。",
+      "icon": "apps/savedeck/icon.png",
+      "screenshots": [],
+      "devices": [
+        "rgds",
+        "rgds-plus"
+      ],
+      "release": {
+        "github": "dvai/SaveDeck-Linux",
+        "tag_prefix": "v",
+        "asset": "SaveDeck-v{version}-RGDS-BananaOS-arm64.zip"
+      },
+      "package": {
+        "root": ".",
+        "dest": "/storage/.config/rocknixds/savedeck",
+        "check": "savedeck_app/build/savedeck-h700",
+        "executable": [
+          "SaveDeck.sh",
+          "savedeck_app/build/savedeck-h700",
+          "savedeck_app/build/savedeck-player"
+        ],
+        "version_file": "savedeck_app/version.json",
+        "version_match": "\"version\"\\s*:\\s*\"([0-9]+(?:[.][0-9]+)*)\""
+      },
+      "menu": {
+        "system": "savedeck",
+        "folder": "/storage/.config/rocknixds/apps/savedeck",
+        "entry": "SaveDeck.sh",
+        "launch": "SaveDeck.sh",
+        "ports": false,
+        "media": {
+          "image": "media/box/SaveDeck.png"
+        }
+      }
+    },
+    {
       "id": "ereaderds",
       "name": "eReaderDS",
       "tile": "eReaderDS",
@@ -936,6 +982,64 @@
       }
     },
     {
+      "id": "neroli",
+      "name": "Neroli",
+      "tile": "Neroli",
+      "kind": "app",
+      "developer": "Neroli",
+      "genre": "Emulator",
+      "players": "1",
+      "releasedate": "20261222T000000",
+      "accent": "#e0a526",
+      "summary": "双屏 3DS 模拟器前端，使用 Mali Vulkan 驱动。v0.1.0 需要 7.2.7-banana 内核，RG DS Plus 待实测。",
+      "description": "Neroli is a 3DS emulator frontend built on the Azahar core with its Vulkan renderer: the game runs on the top screen with the touch screen below, through ARM's Mali Vulkan driver instead of the system's Panfrost. Put games in roms/3ds on the card. While a game runs the app takes the GPU away from Panfrost and gives it back when you quit; the package carries both the self-built Mali kernel module and the Mali userspace driver it needs, so no separate EasyCast install is required. After a BananaOS update that changes the kernel the app refuses to start until it gets a module built for the new kernel. Saves and settings stay in banana/neroli/userdata, also when the app is removed. Made for BananaOS; the bundled Mali userspace driver is ARM's own and is redistributed under the Mali EULA.",
+      "icon": "apps/neroli/icon.png",
+      "screenshots": [
+        "apps/neroli/screen.png",
+        "apps/neroli/screen-saves.png",
+        "apps/neroli/screen-settings.png",
+        "apps/neroli/screen-motion.png"
+      ],
+      "devices": [
+        "rgds",
+        "rgds-plus"
+      ],
+      "requires": {
+        "bananaos": "0.6.0"
+      },
+      "release": {
+        "github": "xjchan/neroli",
+        "tag_prefix": "v",
+        "asset": "neroli-{version}-bananaos-aarch64.tar.gz"
+      },
+      "package": {
+        "root": ".",
+        "dest": "/storage/banana/neroli",
+        "check": "current",
+        "keep": [
+          "userdata"
+        ],
+        "pre_remove": "neroli-pre-remove",
+        "version_file": "current",
+        "version_match": "([0-9][0-9.]*)",
+        "setup": [
+          "python3",
+          "{package}/runtime/{version}/neroli_update.py",
+          "--setup",
+          "{package}",
+          "--dest",
+          "{dest}"
+        ],
+        "setup_env": {}
+      },
+      "menu": {
+        "system": "neroli",
+        "folder": "/storage/.config/rocknixds/apps/neroli",
+        "entry": "Neroli.sh",
+        "ports": false
+      }
+    },
+    {
       "id": "pocketmz",
       "name": "PocketMZ",
       "tile": "PocketMZ",
@@ -945,7 +1049,7 @@
       "players": "1",
       "releasedate": "20261221T000000",
       "accent": "#F5B942",
-      "summary": "RPG Maker MV/MZ runtime and dual-screen launcher for RG DS Plus with touch controls, cover scraping and save backups.",
+      "summary": "仅支持 RG DS Plus。双屏运行 RPG Maker MV/MZ 游戏，支持触控操作、封面抓取和存档备份。",
       "description": "Runs RPG Maker MV and MZ games natively on BananaOS on the RG DS Plus using both screens: the game plays on top, with a touch trackpad, in-game menu and cheat/speed controls on the bottom. Includes a dual-screen SDL2 launcher with favorites, play-time tracking, status tags, DLsite RJ/VJ/BJ cover and screenshot scraping, multi-image preview carousel, atomic save protection and multi-volume backup snapshots. Games stay in roms/rpgmaker on either card and saves stay in savestates/rpgmz; settings, game overrides, play time and scraped covers are kept across updates.",
       "icon": "apps/pocketmz/icon.png",
       "screenshots": [

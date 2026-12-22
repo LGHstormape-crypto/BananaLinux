@@ -31,6 +31,7 @@ define ROCKNIXDS_STORE_INSTALL_TARGET_CMDS
 	$(INSTALL) -D -m 0755 $(@D)/store/device/rocknixds-store $(TARGET_DIR)/usr/share/banana/apps/store/rocknixds-store
 	$(INSTALL) -m 0644 $(@D)/store/VERSION $(TARGET_DIR)/usr/share/banana/apps/store/VERSION
 	$(INSTALL) -m 0644 $(BR2_EXTERNAL_BANANA_PATH)/../store/catalog.json $(TARGET_DIR)/usr/share/banana/apps/store/catalog.json
+	$(INSTALL) -m 0644 $(BR2_EXTERNAL_BANANA_PATH)/../store/catalog.zh-CN.json $(TARGET_DIR)/usr/share/banana/apps/store/catalog.zh-CN.json
 	$(INSTALL) -d $(TARGET_DIR)/usr/share/banana/apps/store/media
 	for d in $(BR2_EXTERNAL_BANANA_PATH)/../store/apps/*/; do \
 		ls $$d*.png >/dev/null 2>&1 || continue; \
